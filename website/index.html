@@ -25,7 +25,7 @@
 <meta name="twitter:image:alt" content="The Sable logo, a sable asleep and curled nose to tail with a pen nib tucked into its body, beside the words Sable Markdown Writer: A Mac App about Focused Writing.">
 <link rel="alternate" type="application/rss+xml" title="Sable Markdown Writer blog" href="/blog/feed.xml">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="stylesheet" href="/site.css?v=24">
+<link rel="stylesheet" href="/site.css?v=25">
 <script src="/theme.js?v=2"></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
@@ -162,6 +162,10 @@
     <div class="actions">
       <a class="button" data-download href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases/latest">Download for Mac</a>
       <p class="quiet" data-download-note hidden></p>
+      <div class="quick-open">
+        <p class="quiet">Quickest first open: drag Sable into Applications, then paste this into Terminal and press Return.</p>
+        <div class="command"><code id="quick-command">xattr -dr com.apple.quarantine &quot;/Applications/Sable Markdown Writer.app&quot;</code><button type="button" class="copy" data-copy="quick-command" hidden>Copy</button></div>
+      </div>
       <div class="links"><a href="#first-open">Opening Sable the first time</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">Release notes</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite">Read the source on GitHub</a></div>
     </div>
   </section>
@@ -169,7 +173,17 @@
   <section class="part column" id="first-open" aria-labelledby="first-open-h">
     <svg class="icon lead-icon" aria-hidden="true" focusable="false"><use href="#i-shield"/></svg>
     <h2 id="first-open-h">Opening Sable for the first time</h2>
-    <p>Instructions from Claude: Sable is signed for updates but isn’t notarized by Apple, which needs a paid developer membership, so macOS asks you to approve it once. It takes about a minute, and you only do it the first time.</p>
+    <p>Instructions from Claude: Sable is signed for updates but isn’t notarized by Apple, which needs a paid developer membership, so macOS blocks it the first time you open it. You let it through once, in one of two ways, and never again after that.</p>
+    <h3>The quick way: Terminal</h3>
+    <ol class="steps">
+      <li>Open the disk image and drag Sable into your <b>Applications</b> folder.</li>
+      <li>Open <b>Terminal</b>. It’s in Applications → Utilities, or press ⌘Space and type “Terminal”.</li>
+      <li>Copy this line, paste it into Terminal, and press Return:
+        <div class="command"><code id="first-open-command">xattr -dr com.apple.quarantine &quot;/Applications/Sable Markdown Writer.app&quot;</code><button type="button" class="copy" data-copy="first-open-command" hidden>Copy</button></div></li>
+      <li>Open Sable from Applications like any other app.</li>
+    </ol>
+    <p class="quiet">What it does: macOS flags every app you download as “from the internet,” and Gatekeeper blocks an unnotarized app carrying that flag. The command removes the flag from Sable and changes nothing else. Terminal prints nothing when it works.</p>
+    <h3>Or approve it in System Settings</h3>
     <div class="table-wrap">
       <table>
         <thead><tr><th scope="col">Step</th><th scope="col">What you’ll see</th><th scope="col">What to do</th></tr></thead>
@@ -181,7 +195,7 @@
         </tbody>
       </table>
     </div>
-    <p class="quiet">On macOS 14 you can also Control-click the app and choose <b>Open</b>, then <b>Open</b> again. Prefer Terminal? <code>xattr -dr com.apple.quarantine "/Applications/Sable Markdown Writer.app"</code> does the same thing. Only do this for a download from this page or the <a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">GitHub releases</a>.</p>
+    <p class="quiet">On macOS 14 you can also Control-click the app and choose <b>Open</b>, then <b>Open</b> again. Whichever way you choose, only do it for a download from this page or the <a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">GitHub releases</a>.</p>
   </section>
 
   <div class="break" aria-hidden="true"><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg></div>
@@ -197,6 +211,6 @@
 </main>
 
 <footer class="site"><div class="bar"><span><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/blob/main/TRADEMARK.md">Sable Markdown Writer™</a> — free and open source (MIT).</span><nav aria-label="Footer"><a href="/guide">Guide</a><a href="/blog">Blog</a><a href="/privacy">Privacy</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite">GitHub</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">Releases</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/issues">Report a bug</a></nav></div></footer>
-<script src="/site.js?v=18" defer></script>
+<script src="/site.js?v=19" defer></script>
 </body>
 </html>
