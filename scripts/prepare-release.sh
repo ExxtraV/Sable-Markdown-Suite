@@ -19,7 +19,7 @@ case "${DISTRIBUTION_MODE:-community}" in
         spctl --assess --type execute "$APP"
         ;;
     community)
-        printf '\nCommunity build: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security → Open Anyway. Update downloads are verified with Sable Markdown Writer’s Sparkle signing key.\n' >> docs/release-notes.md
+        printf '\nCommunity build: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security → Open Anyway, or run `xattr -dr com.apple.quarantine "/Applications/Sable Markdown Writer.app"` in Terminal after moving the app to Applications. Update downloads are verified with Sable Markdown Writer’s Sparkle signing key.\n' >> docs/release-notes.md
         ;;
     *) echo 'Unknown distribution mode.' >&2; exit 1 ;;
 esac

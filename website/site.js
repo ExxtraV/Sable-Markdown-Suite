@@ -130,3 +130,27 @@
     if (wide.matches) { showStep(active); } else { onScreen.forEach(play); }
   });
 })();
+
+// Copy buttons for the first-launch Terminal command. Without the clipboard API the buttons stay hidden
+// and the command, which selects as a whole with one click, can be copied by hand.
+(function () {
+  if (!navigator.clipboard || !window.isSecureContext) return;
+  document.querySelectorAll('[data-copy]').forEach(function (button) {
+    var source = document.getElementById(button.getAttribute('data-copy'));
+    if (!source) return;
+    button.setAttribute('aria-label', 'Copy the Terminal command');
+    button.hidden = false;
+    var reset;
+    button.addEventListener('click', function () {
+      navigator.clipboard.writeText(source.textContent).then(function () {
+        button.textContent = 'Copied';
+        button.setAttribute('aria-label', 'Copied');
+        clearTimeout(reset);
+        reset = setTimeout(function () {
+          button.textContent = 'Copy';
+          button.setAttribute('aria-label', 'Copy the Terminal command');
+        }, 2000);
+      }, function () {});
+    });
+  });
+})();

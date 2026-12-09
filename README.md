@@ -75,12 +75,28 @@ Sable is built to work with VoiceOver, with the keyboard alone, and with the sys
 
 Download **Sable-Markdown-Writer.dmg** from the [latest release](https://github.com/ExxtraV/Sable-Markdown-Suite/releases/latest), open it, and drag Sable Markdown Writer onto the Applications shortcut.
 
-Sable isn't notarized by Apple, which takes a paid developer membership, so macOS blocks the first launch. You approve it once:
+Sable isn't notarized by Apple, which takes a paid developer membership, so macOS blocks the first launch. You let it through once, in one of two ways.
+
+**The quick way: Terminal.**
+
+1. Drag Sable Markdown Writer into Applications, as above.
+2. Open **Terminal** (in Applications → Utilities, or search for it with ⌘Space).
+3. Paste this line and press Return:
+
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/Sable Markdown Writer.app"
+   ```
+
+4. Open Sable from Applications as you would any other app.
+
+The command removes the "downloaded from the internet" flag macOS puts on new downloads, so Gatekeeper doesn't stop the first launch. It changes nothing else, and it prints nothing when it works.
+
+**Or approve it in System Settings.**
 
 1. Open Sable from Applications. macOS says it can't verify the app; click **Done** (or **OK**).
 2. Open **System Settings → Privacy & Security** and scroll down to Security. It says Sable Markdown Writer was blocked. Click **Open Anyway**, then confirm with your password or Touch ID.
 
-After that, Sable opens normally, and updates installed from inside Sable don't need the approval again. Every update download is checked against Sable's own signing key. On macOS 14 you can instead Control-click the app in Applications, choose **Open**, then **Open** again. A Mac managed by an employer or school may not allow the exception. Never turn Gatekeeper off to run Sable.
+Either way, only do this for a copy downloaded from the GitHub releases or the Sable website. After that, Sable opens normally, and updates installed from inside Sable don't need the approval again. Every update download is checked against Sable's own signing key. On macOS 14 you can instead Control-click the app in Applications, choose **Open**, then **Open** again. A Mac managed by an employer or school may not allow the exception. Never turn Gatekeeper off to run Sable.
 
 ## Build
 
