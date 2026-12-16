@@ -23,6 +23,8 @@ struct WritingStyleControls: View {
     @AppStorage("themeParticles-starfall") private var starfallParticles = true
     @AppStorage("themeParticles-cosmic") private var cosmicParticles = true
     @AppStorage("smartTypography") private var smartTypography = false
+    /// Scene tags belong to Fiction Projects, so the lightweight editor leaves them out.
+    var showsSceneTags = true
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     /// A slider with its number beside it. VoiceOver hears the name and the spoken value, not the loose number.
@@ -120,17 +122,19 @@ struct WritingStyleControls: View {
                 Text("Curly quotes turn \" into “ ” and ' into ‘ ’, -- into —, and ... into …. Never inside code, links, or the block at the top of a file. Your Markdown stays plain text.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Scene tags") {
-                Picker("Scene tags", selection: $sceneTagsPlacement) {
-                    Text("Bottom").tag("bottom")
-                    Text("Top left").tag("topLeading")
-                    Text("Top right").tag("topTrailing")
-                    Text("Bottom left").tag("bottomLeading")
-                    Text("Bottom right").tag("bottomTrailing")
-                    Text("Off").tag("off")
+            if showsSceneTags {
+                Section("Scene tags") {
+                    Picker("Scene tags", selection: $sceneTagsPlacement) {
+                        Text("Bottom").tag("bottom")
+                        Text("Top left").tag("topLeading")
+                        Text("Top right").tag("topTrailing")
+                        Text("Bottom left").tag("bottomLeading")
+                        Text("Bottom right").tag("bottomTrailing")
+                        Text("Off").tag("off")
+                    }
+                    Toggle("Fade scene tags while typing", isOn: $sceneTagsFade).disabled(sceneTagsPlacement == "off")
+                    Toggle("Color-code scene tags", isOn: $sceneTagsColor).disabled(sceneTagsPlacement == "off")
                 }
-                Toggle("Fade scene tags while typing", isOn: $sceneTagsFade).disabled(sceneTagsPlacement == "off")
-                Toggle("Color-code scene tags", isOn: $sceneTagsColor).disabled(sceneTagsPlacement == "off")
             }
             Section {
                 Button("Reset writing style") { family = "Charter"; customFont = false; size = 19; width = 680; spacing = 0.28; appearance = "dark"; theme = "graphite"; WritingZoom.set(1) }
@@ -200,6 +204,8 @@ struct SentenceOptions: View {
     @AppStorage("nameLore") private var nameLore = true
     @AppStorage("nameShimmerStrength") private var shimmerStrength = 0.6
     @AppStorage("nameShimmerSpeed") private var shimmerSpeed = 1.0
+    /// Name highlighting is for Fiction Projects, so the lightweight editor leaves it out.
+    var showsNames = true
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -222,38 +228,40 @@ struct SentenceOptions: View {
             }
             Text("Defaults are soft pastel tints; use the swatches to pick your own. On-device language predictions, not grammar rules. Invented names and unusual sentences may be misclassified. Colors appear in edit mode and are never saved to your file.")
                 .font(.caption).foregroundStyle(.secondary)
-            Divider().padding(.vertical, 4)
-            Text("Names & places").font(.headline).accessibilitySectionHeading()
-            Toggle("Highlight names in a Fiction Project", isOn: $nameHighlights)
-            Picker("Style", selection: $nameStyle) {
-                Text("Shimmer").tag("shimmer")
-                Text("Color only").tag("color")
-            }.pickerStyle(.segmented).disabled(!nameHighlights)
-            if nameStyle == "shimmer" {
-                HStack {
-                    Text("Strength").accessibilityHidden(true)
-                    Slider(value: $shimmerStrength, in: 0.1...1).accessibilityLabel("Shimmer strength").accessibilityValue("\(Int(shimmerStrength * 100)) percent")
-                    Text(Int(shimmerStrength * 100).formatted() + "%").monospacedDigit().frame(width: 40, alignment: .trailing).accessibilityHidden(true)
+            if showsNames {
+                Divider().padding(.vertical, 4)
+                Text("Names & places").font(.headline).accessibilitySectionHeading()
+                Toggle("Highlight names in a Fiction Project", isOn: $nameHighlights)
+                Picker("Style", selection: $nameStyle) {
+                    Text("Shimmer").tag("shimmer")
+                    Text("Color only").tag("color")
+                }.pickerStyle(.segmented).disabled(!nameHighlights)
+                if nameStyle == "shimmer" {
+                    HStack {
+                        Text("Strength").accessibilityHidden(true)
+                        Slider(value: $shimmerStrength, in: 0.1...1).accessibilityLabel("Shimmer strength").accessibilityValue("\(Int(shimmerStrength * 100)) percent")
+                        Text(Int(shimmerStrength * 100).formatted() + "%").monospacedDigit().frame(width: 40, alignment: .trailing).accessibilityHidden(true)
+                    }.disabled(!nameHighlights)
+                    HStack {
+                        Text("Speed").accessibilityHidden(true)
+                        Slider(value: $shimmerSpeed, in: 0.3...2.5).accessibilityLabel("Shimmer speed").accessibilityValue(String(format: "%.1f times", shimmerSpeed))
+                        Text(String(format: "%.1f×", shimmerSpeed)).monospacedDigit().frame(width: 40, alignment: .trailing).accessibilityHidden(true)
+                    }.disabled(!nameHighlights)
+                }
+                ForEach(CardKind.allCases, id: \.self) { kind in
+                    HStack {
+                        Toggle(kind.pickerTitle, isOn: kindBinding(kind))
+                        Spacer(minLength: 12)
+                        ColorPicker(kind.pickerTitle + " color", selection: nameColorBinding(for: kind), supportsOpacity: false).labelsHidden()
+                    }.disabled(!nameHighlights)
+                }
+                Button("Reset name colors") {
+                    for kind in CardKind.allCases { UserDefaults.standard.removeObject(forKey: "nameColor.\(kind.rawValue)") }
+                    colorVersion += 1
                 }.disabled(!nameHighlights)
-                HStack {
-                    Text("Speed").accessibilityHidden(true)
-                    Slider(value: $shimmerSpeed, in: 0.3...2.5).accessibilityLabel("Shimmer speed").accessibilityValue(String(format: "%.1f times", shimmerSpeed))
-                    Text(String(format: "%.1f×", shimmerSpeed)).monospacedDigit().frame(width: 40, alignment: .trailing).accessibilityHidden(true)
-                }.disabled(!nameHighlights)
+                Text("Characters are found by full name, first name, last name, file name, and aliases. Locations and world notes match the whole phrase only, so \"Academy\" alone won't light up \"Highlandsburg Academy\". Everyday words and titles like Captain are never highlighted. Names are never saved to your file.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(CardKind.allCases, id: \.self) { kind in
-                HStack {
-                    Toggle(kind.pickerTitle, isOn: kindBinding(kind))
-                    Spacer(minLength: 12)
-                    ColorPicker(kind.pickerTitle + " color", selection: nameColorBinding(for: kind), supportsOpacity: false).labelsHidden()
-                }.disabled(!nameHighlights)
-            }
-            Button("Reset name colors") {
-                for kind in CardKind.allCases { UserDefaults.standard.removeObject(forKey: "nameColor.\(kind.rawValue)") }
-                colorVersion += 1
-            }.disabled(!nameHighlights)
-            Text("Characters are found by full name, first name, last name, file name, and aliases. Locations and world notes match the whole phrase only, so \"Academy\" alone won't light up \"Highlandsburg Academy\". Everyday words and titles like Captain are never highlighted. Names are never saved to your file.")
-                .font(.caption).foregroundStyle(.secondary)
         }.padding(20).frame(width: 340)
     }
     private func kindBinding(_ kind: CardKind) -> Binding<Bool> {
