@@ -2,7 +2,9 @@
 
 All notable changes to Sable Markdown Writer are documented here. The app was originally called New Quill; it was rebranded to Sable Markdown Writer in 0.7.0. Entries are written by Claude Code.
 
-## Unreleased
+## 1.0.2
+
+A fix for a second window that lagged.
 
 - **Fixed: a second window lagged.** Opening a Markdown file from Finder while Sable was already open gave it a second window that stuttered. Each window's half-second save-state poll (`WritingView.updateSaveState`) wrote its own file as the latest one, to `lastDocumentPath` and, with the Recent tab on, to the front of `recentOpens`. With two windows they overwrote each other on every poll, without end, and since every `WritingView` reads `recentOpens` through `@AppStorage`, each write rebuilt both windows' whole interface and ran the editor's restyling, four times a second. Now only the key window records itself, so the values settle after one write and change again only when you switch windows.
 
