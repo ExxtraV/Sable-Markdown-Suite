@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Draws Sable Lightweight's icon master: the sable asleep on a page, on a sage tile.
+"""Draws Sable Lightweight's icon master: the tile is itself a page, with a turned-down corner and the sable asleep on it.
 
 Usage: python3 scripts/draw-lightweight-icon.py   (needs Pillow and NumPy)
 Writes Assets/sable-lightweight-icon-1024.png. Then build the .icns on a Mac with:
   sh scripts/build-icon.sh Assets/sable-lightweight-icon-1024.png Assets/SableLightweight.icns master
+The page keeps the macOS tile shape: since macOS 26, an icon of any other shape is boxed in a gray tile.
 The sable is Sable's own simplified mark (Assets/sable-icon-small-mark.png), mirrored and recolored; nothing is generated.
 """
 import pathlib
@@ -13,47 +14,47 @@ from PIL import Image, ImageDraw, ImageFilter, ImageOps
 root = pathlib.Path(__file__).resolve().parent.parent
 S, SS = 1024, 4            # canvas, supersampling
 W = S * SS
-SAGE = (0x50, 0x62, 0x57)
-DEEP = (0x34, 0x49, 0x3D)
-PAGE = (0xF8, 0xF6, 0xF1)
-FOLD = (0xDC, 0xD8, 0xCE)
-LINE = (0xC4, 0xCC, 0xC6)
+PAPER = (0xF4, 0xF0, 0xE6)
+SAGE = (0x50, 0x62, 0x57)  # the back of the page, shown by the turned corner
+DEEP = (0x34, 0x49, 0x3D)  # the sable
+RULE = (0xDD, 0xD8, 0xCC)
+BEHIND = (0xC9, 0xD1, 0xCB)
 
 def px(*values):
     return [round(v * SS) for v in values]
 
-# A full-bleed sage square: render-icon.swift trims it to the macOS tile shape.
-icon = Image.new('RGBA', (W, W), SAGE + (255,))
-
-# The page, with a soft shadow beneath it and a folded top-right corner.
-# Its top edge sits well below the tile's: at 16 px the icon check samples the tile color just inside the top edge.
-x0, y0, x1, y1, fold = 248, 224, 776, 880, 132
-page = [(x0, y0), (x1 - fold, y0), (x1, y0 + fold), (x1, y1), (x0, y1)]
-shadow = Image.new('L', (W, W), 0)
-ImageDraw.Draw(shadow).polygon([(px(x)[0], px(y + 10)[0]) for x, y in page], fill=90)
-shadow = shadow.filter(ImageFilter.GaussianBlur(18 * SS))
-icon.paste(Image.new('RGBA', (W, W), (0, 0, 0, 255)), (0, 0), shadow)
+# A full-bleed sheet of paper: render-icon.swift trims it to the macOS tile shape (the master's tile spans 40 to 984).
+icon = Image.new('RGBA', (W, W), PAPER + (255,))
 draw = ImageDraw.Draw(icon)
-draw.polygon([tuple(px(x, y)) for x, y in page], fill=PAGE + (255,))
-draw.polygon([tuple(px(x1 - fold, y0)), tuple(px(x1 - fold, y0 + fold)), tuple(px(x1, y0 + fold))], fill=FOLD + (255,))
 
-# Two lines of text, the first a heading.
-for top, width, height in [(330, 250, 30), (394, 380, 22)]:
-    draw.rounded_rectangle(px(308, top, 308 + width, top + height), radius=height * SS // 2, fill=LINE + (255,))
+# Faint ruled lines.
+for y in range(300, 900, 64):
+    draw.rectangle(px(150, y, 874, y + 3), fill=RULE + (255,))
 
-# The sable, asleep at the foot of the page, facing left.
+# The top-right corner, turned down: what's beyond the fold shows pale, and the flap shows the page's sage back.
+fold, right, top = 700, 984, 40
+depth = right - fold
+draw.polygon([tuple(px(fold, top - 60)), tuple(px(right + 60, top - 60)), tuple(px(right + 60, top + depth))], fill=BEHIND + (255,))
+shadow = Image.new('L', (W, W), 0)
+ImageDraw.Draw(shadow).polygon([tuple(px(fold, top)), tuple(px(right, top + depth)), tuple(px(fold + 10, top + depth + 12))], fill=110)
+shadow = shadow.filter(ImageFilter.GaussianBlur(14 * SS))
+icon.paste(Image.new('RGBA', (W, W), (60, 60, 50, 255)), (0, 0), shadow)
+draw = ImageDraw.Draw(icon)
+draw.polygon([tuple(px(fold, top)), tuple(px(right, top + depth)), tuple(px(fold, top + depth))], fill=SAGE + (255,))
+
+# The sable, asleep on the page, facing left.
 mark = ImageOps.mirror(Image.open(root / 'Assets/sable-icon-small-mark.png').convert('RGBA'))
 alpha = np.array(mark)[..., 3]
 ys, xs = np.where(alpha > 128)
 mark = mark.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
 pixels = np.array(mark).astype(float)
 light = pixels[..., :3].mean(-1, keepdims=True) / 255
-rgb = np.array(DEEP) * (1 - light) + np.array(PAGE) * light
+rgb = np.array(DEEP) * (1 - light) + np.array(PAPER) * light
 mark = Image.fromarray(np.dstack([rgb, pixels[..., 3]]).astype(np.uint8), 'RGBA')
-width = 448
+width = 660
 height = round(width * mark.height / mark.width)
 mark = mark.resize((width * SS, height * SS), Image.LANCZOS)
-icon.alpha_composite(mark, tuple(px(512 - width / 2, 830 - height)))
+icon.alpha_composite(mark, tuple(px(512 - width / 2 - 10, 600 - height / 2)))
 
 icon.resize((S, S), Image.LANCZOS).save(root / 'Assets/sable-lightweight-icon-1024.png')
 print('Wrote Assets/sable-lightweight-icon-1024.png')
