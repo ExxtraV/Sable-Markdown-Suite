@@ -4,8 +4,8 @@
 // Writes Assets/sable-lightweight-icon-1024.png. Then build the .icns with:
 //   sh scripts/build-icon.sh Assets/sable-lightweight-icon-1024.png Assets/SableLightweight.icns master
 // The page keeps the macOS tile shape: since macOS 26, an icon of any other shape is boxed in a gray tile.
-// The head is cut from Sable's own simplified mark (Assets/sable-icon-small-mark.png), mirrored and recolored;
-// nothing is generated. Coordinates are master points with a top-left origin; the master's tile spans 40 to 984.
+// The head is Sable's own vector head (Assets/sable-head.svg), mirrored and recolored; nothing is generated.
+// Coordinates are master points with a top-left origin; the master's tile spans 40 to 984.
 import AppKit
 
 let side = 1024
@@ -34,34 +34,15 @@ func place(_ image: CGImage, in rect: CGRect, on context: CGContext) {
     context.draw(image, in: rect)
     context.restoreGState()
 }
-/// A smooth closed (or open) Catmull-Rom curve through the points.
-func curve(_ points: [CGPoint], from first: Int = 0, to last: Int? = nil, closed: Bool = true) -> CGPath {
-    let n = points.count
-    func p(_ i: Int) -> CGPoint { points[(i % n + n) % n] }
-    let path = CGMutablePath()
-    path.move(to: p(first))
-    for i in first..<(last ?? (first + n)) {
-        let p0 = p(i - 1), p1 = p(i), p2 = p(i + 1), p3 = p(i + 2)
-        path.addCurve(to: p2, control1: CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6),
-                      control2: CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6))
-    }
-    if closed { path.closeSubpath() }
-    return path
-}
-
-// The head, cut from the 640-pixel small mark along a hand-traced outline (mark pixels, top-left origin, unmirrored).
-guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: "Assets/sable-icon-small-mark.png") as CFURL, nil),
-      let mark = CGImageSourceCreateImageAtIndex(source, 0, nil) else { fatalError("Can't read Assets/sable-icon-small-mark.png") }
-let outline = [(330, 70), (480, 80), (500, 140), (484, 196), (497, 250), (505, 295), (503, 335), (490, 368), (462, 382), (430, 384),
-               (395, 375), (350, 362), (292, 348), (238, 320), (212, 284), (208, 240), (232, 195), (280, 158), (304, 112)]
-    .map { CGPoint(x: $0.0, y: $0.1) }
-let cut = canvas(mark.width, mark.height)
-cut.addPath(curve(outline)); cut.clip()
-place(mark, in: CGRect(x: 0, y: 0, width: mark.width, height: mark.height), on: cut)
-// Where the cut runs through the white cheek and chin, close the head with a dark edge.
-cut.addPath(curve(outline, from: 3, to: 10, closed: false))
-cut.setStrokeColor(CGColor(gray: 0, alpha: 1)); cut.setLineWidth(26); cut.setLineCap(.round); cut.strokePath()
-let head = cut.makeImage()!
+// The head: Sable's own vector head (Assets/sable-head.svg, the head shapes alone from the Sable Writer logo's
+// Affinity file), drawn at 1920 pixels wide on a transparent canvas.
+guard let vector = NSImage(contentsOf: URL(fileURLWithPath: "Assets/sable-head.svg")) else { fatalError("Can't read Assets/sable-head.svg") }
+let headWidth = 1920, headHeight = Int(Double(headWidth) * vector.size.height / vector.size.width)
+let headRep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: headWidth, pixelsHigh: headHeight, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: headRep)
+vector.draw(in: NSRect(x: 0, y: 0, width: headWidth, height: headHeight)); NSGraphicsContext.restoreGraphicsState()
+let head = headRep.cgImage!
 
 // Mirror it to face left, recolor (black to deep sage, white to paper), and crop to what shows.
 let hw = head.width, hh = head.height
@@ -70,7 +51,7 @@ let tint = CGContext(data: &pixels, width: hw, height: hh, bitsPerComponent: 8, 
 tint.translateBy(x: CGFloat(hw), y: 0); tint.scaleBy(x: -1, y: 1)
 tint.draw(head, in: CGRect(x: 0, y: 0, width: hw, height: hh))
 var minX = hw, minY = hh, maxX = 0, maxY = 0
-let dark = color(paper).components!, light = color(deep).components!   // reversed: a solid sage head, its details in paper
+let dark = color(deep).components!, light = color(paper).components!
 for y in 0..<hh { for x in 0..<hw {
     let i = (y * hw + x) * 4, alpha = Double(pixels[i + 3])
     guard alpha > 0 else { continue }
@@ -100,8 +81,8 @@ icon.addPath(polygon([(fold, top), (right, top + depth), (fold, top + depth)]));
 icon.restoreGState()
 
 // The sleeping head, large, a little below and left of center so it clears the turned corner.
-let width = 600.0, height = width * Double(sable.height) / Double(sable.width)
-place(sable, in: CGRect(x: 490 - width / 2, y: 600 - height / 2, width: width, height: height), on: icon)
+let width = 660.0, height = width * Double(sable.height) / Double(sable.width)
+place(sable, in: CGRect(x: 480 - width / 2, y: 600 - height / 2, width: width, height: height), on: icon)
 
 try! NSBitmapImageRep(cgImage: icon.makeImage()!).representation(using: .png, properties: [:])!
     .write(to: URL(fileURLWithPath: "Assets/sable-lightweight-icon-1024.png"))
