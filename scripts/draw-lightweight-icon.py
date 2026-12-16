@@ -26,7 +26,8 @@ def px(*values):
 icon = Image.new('RGBA', (W, W), SAGE + (255,))
 
 # The page, with a soft shadow beneath it and a folded top-right corner.
-x0, y0, x1, y1, fold = 248, 150, 776, 874, 138
+# Its top edge sits well below the tile's: at 16 px the icon check samples the tile color just inside the top edge.
+x0, y0, x1, y1, fold = 248, 224, 776, 880, 132
 page = [(x0, y0), (x1 - fold, y0), (x1, y0 + fold), (x1, y1), (x0, y1)]
 shadow = Image.new('L', (W, W), 0)
 ImageDraw.Draw(shadow).polygon([(px(x)[0], px(y + 10)[0]) for x, y in page], fill=90)
@@ -37,7 +38,7 @@ draw.polygon([tuple(px(x, y)) for x, y in page], fill=PAGE + (255,))
 draw.polygon([tuple(px(x1 - fold, y0)), tuple(px(x1 - fold, y0 + fold)), tuple(px(x1, y0 + fold))], fill=FOLD + (255,))
 
 # Two lines of text, the first a heading.
-for top, width, height in [(276, 250, 30), (340, 380, 22)]:
+for top, width, height in [(330, 250, 30), (394, 380, 22)]:
     draw.rounded_rectangle(px(308, top, 308 + width, top + height), radius=height * SS // 2, fill=LINE + (255,))
 
 # The sable, asleep at the foot of the page, facing left.
