@@ -4,7 +4,7 @@ import base64, json, os, pathlib, plistlib, re, shutil, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 scratch = pathlib.Path(sys.argv[1]).resolve()
 preview = '--preview' in sys.argv
-# The lightweight Markdown editor, built with -DSABLE_LIGHT. "Sable Lightweight" is a working name until the app is named.
+# Sable Lightweight, the plain Markdown editor built with -DSABLE_LIGHT.
 light = '--light' in sys.argv
 LIGHT_NAME = 'Sable Lightweight'
 app = root / 'build' / (f'{LIGHT_NAME}.app' if light else 'Sable Markdown Writer Preview.app' if preview else 'Sable Markdown Writer.app')
@@ -32,7 +32,11 @@ shutil.copytree(frameworks[0], destination, symlinks=True)
 info = plistlib.load(open(root / 'Info.plist', 'rb'))
 config_path = root / 'UpdateConfig.json'
 config = json.loads(config_path.read_text()) if config_path.exists() else {}
-feed = os.environ.get('UPDATE_FEED_URL', config.get('feedURL', ''))
+sable_feed = os.environ.get('UPDATE_FEED_URL', config.get('feedURL', ''))
+# Sable Lightweight has a feed of its own and never reads Sable's: following Sable's would replace it with Sable.
+feed = config.get('lightweightFeedURL', '') if light else sable_feed
+if light and feed and feed in (sable_feed, config.get('feedURL')):
+    raise SystemExit("Sable Lightweight's update feed must not be Sable's.")
 key = os.environ.get('SPARKLE_PUBLIC_KEY', config.get('publicKey', ''))
 if feed or key:
     from urllib.parse import urlsplit
@@ -56,10 +60,8 @@ if preview:
     if fixtures.exists(): shutil.rmtree(fixtures)
     shutil.copytree(root / 'Examples', fixtures)
 if light:
-    # Its own bundle ID keeps its settings apart from Sable's. It has no update feed of its own yet, and must never
-    # follow Sable's, which would replace it with Sable Markdown Writer.
+    # Its own bundle ID keeps its settings apart from Sable's; its update feed was chosen above.
     info.update(CFBundleIdentifier='local.quill.light', CFBundleName=LIGHT_NAME, CFBundleDisplayName=LIGHT_NAME)
-    info.pop('SUFeedURL', None); info.pop('SUPublicEDKey', None)
 plistlib.dump(info, open(contents / 'Info.plist', 'wb'))
 identity = os.environ.get('SIGNING_IDENTITY', '-')
 flags = ['--force', '--sign', identity, '--preserve-metadata=entitlements,identifier']

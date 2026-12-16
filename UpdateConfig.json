@@ -1,4 +1,5 @@
 {
   "feedURL": "https://github.com/ExxtraV/Sable-Markdown-Suite/releases/latest/download/appcast.xml",
+  "lightweightFeedURL": "https://github.com/ExxtraV/Sable-Markdown-Suite/releases/download/lightweight-feed/appcast-lightweight.xml",
   "publicKey": "dlJIIdL7POrQGEbeQYCVPHjlsk2UvUy2M7ViRPeWS4Y="
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, os, pathlib, plistlib, subprocess, sys, xml.etree.ElementTree as ET, zipfile
+import base64, json, os, pathlib, plistlib, subprocess, sys, xml.etree.ElementTree as ET, zipfile
 feed, archive = map(pathlib.Path, sys.argv[1:3])
 channel = sys.argv[3] if len(sys.argv) > 3 else 'stable'
 assert channel in ('stable', 'beta'), 'Channel must be stable or beta.'
@@ -12,11 +12,17 @@ assert enclosure is not None
 assert items[0].findtext(ns + 'channel') == ('beta' if channel == 'beta' else None), 'The item’s channel tag must match the release channel.'
 assert int(enclosure.get('length')) == archive.stat().st_size
 assert len(base64.b64decode(enclosure.get(ns + 'edSignature'), validate=True)) == 64
+light = os.environ.get('SABLE_LIGHT') == '1'
 with zipfile.ZipFile(archive) as z:
-    info = plistlib.loads(z.read('Sable Markdown Writer.app/Contents/Info.plist'))
+    info = plistlib.loads(z.read(('Sable Lightweight' if light else 'Sable Markdown Writer') + '.app/Contents/Info.plist'))
+# Each app must carry its own feed, so an update for one can never replace the other.
+config = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'UpdateConfig.json').read_text())
+assert info.get('SUFeedURL') == config['lightweightFeedURL' if light else 'feedURL'], 'The app must point at its own update feed.'
+assert info['CFBundleIdentifier'] == ('local.quill.light' if light else 'local.quill.editor'), 'Unexpected bundle identifier.'
 assert (items[0].findtext(ns + 'version') or enclosure.get(ns + 'version')) == info['CFBundleVersion']
 assert (items[0].findtext(ns + 'shortVersionString') or enclosure.get(ns + 'shortVersionString')) == info['CFBundleShortVersionString']
-expected = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/v{info['CFBundleShortVersionString']}/{archive.name}"
+tag = ('lightweight-v' if light else 'v') + info['CFBundleShortVersionString']
+expected = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{archive.name}"
 assert enclosure.get('url') == expected, 'Archive URL must point to this immutable version, not latest.'
 print('Appcast version, archive length, signature shape and release URL match.')
 

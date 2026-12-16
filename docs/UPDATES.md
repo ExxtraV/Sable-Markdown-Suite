@@ -59,6 +59,19 @@ The app reads `releases/latest/download/appcast.xml`. GitHub resolves `latest` t
 
 Users who already installed it can't be moved backwards. Publish a newer beta (or stable) build; it replaces the bad one in the feed and, for stable, prunes it. To hide a beta from the feed sooner, delete its item from the stable release's `appcast.xml` by hand and re-upload it.
 
+## Sable Lightweight releases
+
+Sable Lightweight (the `-DSABLE_LIGHT` build) is released from the same repository but never shares Sable's feed: an update from Sable's feed would replace it with Sable Markdown Writer, and the other way round.
+
+- **Tags:** `lightweight-v1.0.0` and so on. Its version and build numbers are its own; a build only has to exceed earlier Sable Lightweight builds.
+- **Feed:** `https://github.com/ExxtraV/Sable-Markdown-Suite/releases/download/lightweight-feed/appcast-lightweight.xml` (`lightweightFeedURL` in `UpdateConfig.json`). The `lightweight-feed` release is a pre-release that holds only that file, so it never becomes "latest".
+- **Signing:** the same `SPARKLE_PRIVATE_KEY` and public key as Sable. No extra setup.
+- **Channel:** stable only. The app hides **Get beta updates**.
+
+To release: update `docs/release-notes-lightweight.md`, then in GitHub Actions run **Prepare Sable Lightweight release** with a version such as `1.0.1` and a build number. It builds both architectures, runs the tests, packages, signs and checks the update, and creates a draft that is marked not to become "latest". Review the draft and publish it, leaving **Set as the latest release** unticked. Publishing fires **Publish Sable Lightweight to its update feed**, which merges the new item into `appcast-lightweight.xml` on `lightweight-feed` (creating that release the first time). If the published release did become "latest" anyway, the same workflow makes Sable's newest stable release latest again, so Sable's feed keeps working.
+
+Sable's own **Prepare release** ignores Sable Lightweight's releases: it counts only `appcast.xml` files, and **Publish beta to update feed** skips `lightweight-` tags.
+
 ## Installing a community build
 
 Download Sable-Markdown-Writer.dmg, open it, and drag Sable Markdown Writer onto the Applications shortcut. (The zip, Sable-Markdown-Writer.zip, is also attached; it is what the in-app updater uses.) Its displayed app name is Sable. The app is not notarized, so macOS may block its first launch. If you trust this download, use System Settings → Privacy & Security → Open Anyway. Managed Macs may prohibit this exception. Do not disable Gatekeeper globally.

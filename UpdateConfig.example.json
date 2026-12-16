@@ -1,4 +1,5 @@
 {
   "feedURL": "https://github.com/OWNER/Sable/releases/latest/download/appcast.xml",
+  "lightweightFeedURL": "https://github.com/OWNER/Sable/releases/download/lightweight-feed/appcast-lightweight.xml",
   "publicKey": "PASTE_SPARKLE_PUBLIC_KEY_HERE"
 }
