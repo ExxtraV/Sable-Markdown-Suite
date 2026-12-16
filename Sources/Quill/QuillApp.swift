@@ -715,7 +715,11 @@ struct WritingView: View {
         // Sable Lightweight asks once, on its first window, whether it should open Markdown and text files.
         // A moment after the window settles: a sheet asked for while the first window is still being set up never shows.
         if Edition.isLight && !askedToBeDefault {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !askedToBeDefault { offeringDefault = true } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                guard !askedToBeDefault, !DefaultAppOffer.claimed else { return }
+                DefaultAppOffer.claimed = true
+                offeringDefault = true
+            }
         }
         // A window opened on a file from Finder never starts with setup: the writer came to open that file.
         needsSetup = !Edition.isLight && browser.writingFolder == nil && !browser.declinedWritingFolder && fileURL == nil

@@ -71,6 +71,8 @@ struct FileHandlingSettings: View {
 /// changes unless the writer chooses, and macOS asks them to confirm. Settings → General has the same choice later.
 struct DefaultAppOffer: View {
     static let askedKey = "askedToBeDefaultApp"
+    /// Set when one window takes the question, so a launch that opens two windows asks once, not twice.
+    @MainActor static var claimed = false
     let close: () -> Void
 
     var body: some View {
