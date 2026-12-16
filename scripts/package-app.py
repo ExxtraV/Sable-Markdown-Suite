@@ -15,7 +15,9 @@ binary_dir = pathlib.Path(os.environ.get('QUILL_BINARY_DIR', str(scratch / 'rele
 shutil.copy2(binary_dir / 'Quill', contents / 'MacOS/Quill')
 shutil.copy2(root / 'docs/Sable Guide.md', contents / 'Resources/Sable Guide.md')
 shutil.copy2(root / 'LICENSE', contents / 'Resources/LICENSE.txt')
-shutil.copy2(root / 'Assets/Sable.icns', contents / 'Resources/Sable.icns')
+# Sable Lightweight has its own sage icon, packaged under the name Info.plist points at.
+icon = root / 'Assets/SableLightweight.icns' if light else root / 'Assets/Sable.icns'
+shutil.copy2(icon, contents / 'Resources/Sable.icns')
 # The sample Fiction Project the app offers on first launch and from Help. Copied as it is, never edited in the bundle.
 sample = contents / 'Resources/Sample Project'
 if sample.exists(): shutil.rmtree(sample)

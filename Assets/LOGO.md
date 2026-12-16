@@ -15,6 +15,9 @@ Codex produced the tile, a transparent primary logo, a reverse (white body) logo
 | `sable-icon-dark-1024.png` | App-icon master: white curl on a charcoal rounded tile, 1024 px, as generated. The maintainer chose the dark tile over the light one. | `scripts/build-icon.sh` |
 | `sable-icon-small-mark.png` | The mark simplified to black and white, without the gray throat patch. 640 px. | The 16, 32, and 64 px icon sizes |
 | `Sable.icns` | The app icon, built from the two files above. | The app bundle (Dock, Finder, About panel) |
+| `sable-lightweight-icon-1024.png` | Sable Lightweight's icon master: the app-icon master recolored to a sage tile (#34493D) with a warm white curl (#F6F4EF), and mirrored so the sable faces left. The maintainer chose sage and the mirror. | `scripts/build-icon.sh` |
+| `sable-lightweight-small-mark.png` | The small mark, mirrored to match. | Sable Lightweight's 16, 32, and 64 px sizes |
+| `SableLightweight.icns` | Sable Lightweight's app icon, built from the two files above with `sh scripts/build-icon.sh Assets/sable-lightweight-icon-1024.png Assets/SableLightweight.icns Assets/sable-lightweight-small-mark.png`. | The Sable Lightweight bundle |
 | `sable-logo.png` | Transparent logo for light backgrounds. 640 px, downsized from the 1254 px original. | README |
 | `sable-logo-reverse.png` | Transparent logo for dark backgrounds. 640 px, downsized the same way. | README (dark mode) |
 

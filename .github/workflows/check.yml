@@ -161,6 +161,7 @@ jobs:
         run: |
           swiftc scripts/check-app-icon.swift -o /tmp/quill-app-icon-checks
           /tmp/quill-app-icon-checks
+          /tmp/quill-app-icon-checks Assets/SableLightweight.icns
       - name: Document type checks
         run: python3 scripts/check-document-types.py
       - name: Core tests
