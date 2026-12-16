@@ -1677,12 +1677,23 @@ struct FolderBrowserSection: View {
     /// The category's fold button, with its VoiceOver actions. Kept apart from the header so each expression
     /// stays small enough for the compiler to type-check quickly.
     private func categoryToggle(_ category: DeskCategory, count: Int, folded: Bool) -> some View {
-        Button { foldCategory(category) } label: { categoryLabel(category, count: count, folded: folded) }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Category \(category.name)")
-        .accessibilityValue("\(count) \(count == 1 ? "item" : "items"), \(folded ? "collapsed" : "expanded")")
-        .accessibilityHint(folded ? "Expands the category" : "Collapses the category")
-        .accessibilityAddTraits(.isHeader)
+        let label: String = "Category " + category.name
+        let items: String = count == 1 ? "item" : "items"
+        let state: String = folded ? "collapsed" : "expanded"
+        let value: String = "\(count) " + items + ", " + state
+        let hint: String = folded ? "Expands the category" : "Collapses the category"
+        let button = Button { foldCategory(category) } label: { categoryLabel(category, count: count, folded: folded) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(Text(value))
+            .accessibilityHint(Text(hint))
+            .accessibilityAddTraits(.isHeader)
+        return categoryActions(button, category)
+    }
+
+    /// VoiceOver's actions on a category header, the same as its context menu.
+    private func categoryActions(_ view: some View, _ category: DeskCategory) -> some View {
+        view
         .accessibilityAction(named: "New Markdown file in category") { promptNew(.file, category: category) }
         .accessibilityAction(named: "New folder in category") { promptNew(.folder, category: category) }
         .accessibilityAction(named: "Rename") { promptCategory(category) }
