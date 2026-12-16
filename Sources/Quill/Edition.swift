@@ -7,4 +7,9 @@ enum Edition {
     #else
     static let isLight = false
     #endif
+
+    /// What the app calls itself in Settings and other in-app text.
+    static let name = isLight ? "Sable Lightweight" : "Sable"
+    /// The app's whole name, as Finder shows it.
+    static let fullName = isLight ? "Sable Lightweight" : "Sable Markdown Writer"
 }

@@ -59,7 +59,7 @@ struct UpdateSettings: View {
     @ObservedObject var updater: AppUpdater
     @AppStorage(UpdateChannels.betaKey) private var betaUpdates = false
     private var lastCheckText: String {
-        guard let date = updater.lastCheckDate else { return "Hasn't checked yet this launch. Sable only checks while it's open." }
+        guard let date = updater.lastCheckDate else { return "Hasn't checked yet this launch. \(Edition.name) only checks while it's open." }
         return "Last checked " + date.formatted(.relative(presentation: .named))
     }
     var body: some View {

@@ -200,6 +200,8 @@ struct WritingView: View {
     @AppStorage(RecentFiles.enabledKey) private var showRecentTab = false
     @AppStorage(RecentFiles.storageKey) private var recentOpens = ""
     @AppStorage(RecentProjects.storageKey) private var recentProjects = ""
+    @AppStorage(DefaultAppOffer.askedKey) private var askedToBeDefault = false
+    @State private var offeringDefault = false
 
     /// The editor counts as you type, so the status bar never has to count a whole manuscript itself.
     private var count: Int { commands.words(in: document.text) }
@@ -273,6 +275,7 @@ struct WritingView: View {
             }
         }
         .quietAnimation(.smooth(duration: 0.3), value: deskShown)
+        .sheet(isPresented: $offeringDefault) { DefaultAppOffer(close: { offeringDefault = false }) }
     }
 
     /// A thin strip on the desk's edge; drag it to make the desk wider or narrower. VoiceOver adjusts it up and down
@@ -706,6 +709,11 @@ struct WritingView: View {
 
     private func prepareWorkspace() {
         if startingWords == nil { startingWords = count }
+        // Sable Lightweight asks once, on its first window, whether it should open Markdown and text files.
+        if Edition.isLight && !askedToBeDefault {
+            askedToBeDefault = true
+            offeringDefault = true
+        }
         // A window opened on a file from Finder never starts with setup: the writer came to open that file.
         needsSetup = !Edition.isLight && browser.writingFolder == nil && !browser.declinedWritingFolder && fileURL == nil
         activeURL = fileURL
@@ -767,8 +775,8 @@ struct WritingView: View {
             HStack(spacing: 10) {
                 Image(systemName: whereabouts == .inTrash ? "trash" : "exclamationmark.triangle").accessibilityHidden(true)
                 Text(whereabouts == .inTrash
-                     ? "“\(name)” is in the Trash. Sable is still saving it there, so emptying the Trash would delete it."
-                     : "“\(name)” was deleted outside Sable. Your words are still here; save to put the file back.")
+                     ? "“\(name)” is in the Trash. \(Edition.name) is still saving it there, so emptying the Trash would delete it."
+                     : "“\(name)” was deleted outside \(Edition.name). Your words are still here; save to put the file back.")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if whereabouts == .inTrash, lastPlacedURL != nil {

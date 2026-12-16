@@ -5,9 +5,11 @@ struct SystemDetails: Equatable {
     var sable: String
     var macOS: String
     var mac: String
+    /// Which app: "Sable", or "Sable Lightweight" for the lightweight editor.
+    var app = "Sable"
 
     /// "Sable 1.0.0-beta.1 (16) · macOS 15.1 (24B83) · Mac14,2, Apple M2", exactly what the sheet shows under its checkbox.
-    var summary: String { "Sable \(sable) · \(macOS) · \(mac)" }
+    var summary: String { "\(app) \(sable) · \(macOS) · \(mac)" }
 
     static func current(bundle: Bundle = .main) -> SystemDetails {
         let info = bundle.infoDictionary ?? [:]
@@ -21,7 +23,8 @@ struct SystemDetails: Equatable {
         let chip = sysctlString("machdep.cpu.brand_string")
         return SystemDetails(sable: build.map { "\(version) (\($0))" } ?? version,
                              macOS: macOS,
-                             mac: chip.map { "\(model), \($0)" } ?? model)
+                             mac: chip.map { "\(model), \($0)" } ?? model,
+                             app: info["CFBundleName"] as? String == "Sable Lightweight" ? "Sable Lightweight" : "Sable")
     }
 
     private static func sysctlString(_ name: String) -> String? {
