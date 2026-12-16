@@ -1,5 +1,7 @@
 // Fits the Sable icon master onto the macOS icon grid and writes every iconset size.
 // Usage: swift scripts/render-icon.swift <master-1024.png> <small-mark.png> <output.iconset> [small-tile-hex]
+// Pass "master" as the small mark to draw the master itself at small sizes too, for an icon whose master is already
+// simple enough to read at 16 pixels (Sable Lightweight's page).
 // The optional color (like 2B3D32) replaces the tile color at small sizes, for a mid-tone tile that the mark can't
 // stand out from at 16 pixels.
 //
@@ -20,7 +22,8 @@ func load(_ path: String) -> CGImage {
     return image
 }
 
-let master = load(args[1]), smallMark = load(args[2])
+let smallUsesMaster = args[2] == "master"
+let master = load(args[1]), smallMark = smallUsesMaster ? master : load(args[2])
 let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 let bitmap = CGImageAlphaInfo.premultipliedLast.rawValue
 
@@ -98,11 +101,19 @@ func render(pixels size: Int) -> CGImage {
         context.saveGState()
         context.addPath(bodyPath(in: body)); context.setFillColor(CGColor(srgbRed: CGFloat(smallTile[0]) / 255, green: CGFloat(smallTile[1]) / 255, blue: CGFloat(smallTile[2]) / 255, alpha: 1)); context.fillPath()
         context.restoreGState()
-        // The simplified mark, about 78% of the tile's width, centered on what it shows.
-        let markWidth = body.width * 0.78, scale = markWidth / markBounds.width
-        let drawn = CGSize(width: CGFloat(mark.width) * scale, height: CGFloat(mark.height) * scale)
-        let origin = CGPoint(x: body.midX - markBounds.midX * scale, y: body.midY - markBounds.midY * scale)
-        context.draw(mark, in: CGRect(origin: origin, size: drawn))
+        if smallUsesMaster {
+            context.saveGState()
+            context.addPath(bodyPath(in: body)); context.clip()
+            let scale = body.width / 944
+            context.draw(master, in: CGRect(x: body.minX - 40 * scale, y: body.minY - 40 * scale, width: 1024 * scale, height: 1024 * scale))
+            context.restoreGState()
+        } else {
+            // The simplified mark, about 78% of the tile's width, centered on what it shows.
+            let markWidth = body.width * 0.78, scale = markWidth / markBounds.width
+            let drawn = CGSize(width: CGFloat(mark.width) * scale, height: CGFloat(mark.height) * scale)
+            let origin = CGPoint(x: body.midX - markBounds.midX * scale, y: body.midY - markBounds.midY * scale)
+            context.draw(mark, in: CGRect(origin: origin, size: drawn))
+        }
         // A hairline so a pale tile still reads against a white Finder window.
         context.addPath(bodyPath(in: body.insetBy(dx: 0.25, dy: 0.25)))
         context.setStrokeColor(CGColor(gray: darkTile ? 1 : 0, alpha: darkTile ? 0.18 : 0.22)); context.setLineWidth(max(0.5, side / 64)); context.strokePath()
