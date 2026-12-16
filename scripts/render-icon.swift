@@ -1,5 +1,7 @@
 // Fits the Sable icon master onto the macOS icon grid and writes every iconset size.
-// Usage: swift scripts/render-icon.swift <master-1024.png> <small-mark.png> <output.iconset>
+// Usage: swift scripts/render-icon.swift <master-1024.png> <small-mark.png> <output.iconset> [small-tile-hex]
+// The optional color (like 2B3D32) replaces the tile color at small sizes, for a mid-tone tile that the mark can't
+// stand out from at 16 pixels.
 //
 // Large sizes: the master tile sits in an 824-point body inside the 1024 canvas (100-point margin), clipped to
 // Apple's continuous-corner shape, with the standard soft drop shadow, so it lines up with other Dock icons.
@@ -9,7 +11,7 @@ import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
-guard args.count == 4 else { FileHandle.standardError.write(Data("usage: render-icon.swift master.png small-mark.png out.iconset\n".utf8)); exit(2) }
+guard args.count == 4 || args.count == 5 else { FileHandle.standardError.write(Data("usage: render-icon.swift master.png small-mark.png out.iconset [small-tile-hex]\n".utf8)); exit(2) }
 
 func load(_ path: String) -> CGImage {
     guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -32,6 +34,11 @@ func pixel(_ image: CGImage, x: Int, y: Int) -> [UInt8] {
 // The tile's flat background color, sampled just inside the top edge of the body, and whether the tile is the dark one.
 let background = pixel(master, x: master.width / 2, y: 90)
 let darkTile = Int(background[0]) + Int(background[1]) + Int(background[2]) < 3 * 128
+/// The tile color at small sizes: the master's own, unless one is given.
+let smallTile: [UInt8] = {
+    guard args.count == 5, let value = UInt32(args[4].trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else { return background }
+    return [UInt8(value >> 16 & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value & 0xFF), 255]
+}()
 
 // The small mark is black on transparent; the dark tile needs it reversed. Inverting keeps the shape and edges
 // (for premultiplied pixels, the inverse of a channel is alpha minus it).
@@ -89,7 +96,7 @@ func render(pixels size: Int) -> CGImage {
         let inset = side * 0.03
         let body = CGRect(x: inset, y: inset, width: side - 2 * inset, height: side - 2 * inset)
         context.saveGState()
-        context.addPath(bodyPath(in: body)); context.setFillColor(CGColor(srgbRed: CGFloat(background[0]) / 255, green: CGFloat(background[1]) / 255, blue: CGFloat(background[2]) / 255, alpha: 1)); context.fillPath()
+        context.addPath(bodyPath(in: body)); context.setFillColor(CGColor(srgbRed: CGFloat(smallTile[0]) / 255, green: CGFloat(smallTile[1]) / 255, blue: CGFloat(smallTile[2]) / 255, alpha: 1)); context.fillPath()
         context.restoreGState()
         // The simplified mark, about 78% of the tile's width, centered on what it shows.
         let markWidth = body.width * 0.78, scale = markWidth / markBounds.width
