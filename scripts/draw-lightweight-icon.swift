@@ -16,7 +16,7 @@ func color(_ hex: UInt32) -> CGColor {
 }
 let paper: UInt32 = 0xF4F0E6
 let sage: UInt32 = 0x506257     // the back of the page, shown by the turned corner
-let deep: UInt32 = 0x34493D     // the sable's outline, ears and eye (baked into Assets/sable-head.svg)
+let deep: UInt32 = 0x34493D     // the sable's outline (baked into Assets/sable-head.svg, with a 6F8577 face)
 let rule: UInt32 = 0xDDD8CC
 let behind: UInt32 = 0xC9D1CB
 
@@ -64,7 +64,7 @@ icon.addPath(polygon([(fold, top), (right, top + depth), (fold, top + depth)]));
 icon.restoreGState()
 
 // The sleeping head, large, a little below and left of center so it clears the turned corner.
-let width = 500.0, height = width * Double(sable.height) / Double(sable.width)
+let width = 540.0, height = width * Double(sable.height) / Double(sable.width)
 place(sable, in: CGRect(x: 480 - width / 2, y: 590 - height / 2, width: width, height: height), on: icon)
 
 try! NSBitmapImageRep(cgImage: icon.makeImage()!).representation(using: .png, properties: [:])!
