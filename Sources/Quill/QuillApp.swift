@@ -729,10 +729,15 @@ struct WritingView: View {
             activeURL = native.fileURL
             if let url = native.fileURL { browser.follow(url) }
         }
-        LaunchBehavior.remember(native.fileURL)
-        if showRecentTab, let url = native.fileURL {
-            let updated = RecentFiles.adding(url, to: recentOpens)
-            if updated != recentOpens { recentOpens = updated }
+        // Only the window in front records itself as the latest file. With two windows open, each writing its own file
+        // here twice a second, they took turns overwriting one another forever, and every change to the Recent list
+        // rebuilt every window.
+        if commands.editor?.window?.isKeyWindow == true {
+            LaunchBehavior.remember(native.fileURL)
+            if showRecentTab, let url = native.fileURL {
+                let updated = RecentFiles.adding(url, to: recentOpens)
+                if updated != recentOpens { recentOpens = updated }
+            }
         }
         let place = native.fileURL.map(FileWhereabouts.of) ?? .inPlace
         let gone = place == .missing
