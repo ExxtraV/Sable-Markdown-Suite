@@ -275,7 +275,10 @@ struct WritingView: View {
             }
         }
         .quietAnimation(.smooth(duration: 0.3), value: deskShown)
-        .sheet(isPresented: $offeringDefault) { DefaultAppOffer(close: { offeringDefault = false }) }
+        .sheet(isPresented: $offeringDefault) {
+            // Counted as asked only once it is on screen, so a window that closes first doesn't use up the question.
+            DefaultAppOffer(close: { offeringDefault = false }).onAppear { askedToBeDefault = true }
+        }
     }
 
     /// A thin strip on the desk's edge; drag it to make the desk wider or narrower. VoiceOver adjusts it up and down
@@ -710,9 +713,9 @@ struct WritingView: View {
     private func prepareWorkspace() {
         if startingWords == nil { startingWords = count }
         // Sable Lightweight asks once, on its first window, whether it should open Markdown and text files.
+        // A moment after the window settles: a sheet asked for while the first window is still being set up never shows.
         if Edition.isLight && !askedToBeDefault {
-            askedToBeDefault = true
-            offeringDefault = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !askedToBeDefault { offeringDefault = true } }
         }
         // A window opened on a file from Finder never starts with setup: the writer came to open that file.
         needsSetup = !Edition.isLight && browser.writingFolder == nil && !browser.declinedWritingFolder && fileURL == nil
