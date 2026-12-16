@@ -44,6 +44,8 @@ import Foundation
         let bare = fields(BugReport.link(happened: "  Only this  ", steps: "", details: nil).url)
         precondition(Set(bare.keys) == ["template", "description"] && bare["description"] == "Only this", "version off and steps empty: \(bare)")
         precondition(SystemDetails.current().summary.contains("macOS"), "the real details can be read")
+        precondition(details.summary.hasPrefix("Sable 1.0.0-beta.1"), "Sable's reports name Sable")
+        precondition(SystemDetails(sable: "1.0.0 (20)", macOS: "macOS 15.1", mac: "Mac14,2", app: "Sable Lightweight").summary.hasPrefix("Sable Lightweight 1.0.0 (20)"), "the lightweight editor's reports name it")
         precondition(BugReport.ideasURL.absoluteString == "https://github.com/ExxtraV/Sable-Markdown-Suite/discussions/categories/ideas", "the Ideas category")
     }
 

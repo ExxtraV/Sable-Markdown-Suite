@@ -4,7 +4,10 @@ import base64, json, os, pathlib, plistlib, re, shutil, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 scratch = pathlib.Path(sys.argv[1]).resolve()
 preview = '--preview' in sys.argv
-app = root / 'build' / ('Sable Markdown Writer Preview.app' if preview else 'Sable Markdown Writer.app')
+# The lightweight Markdown editor, built with -DSABLE_LIGHT. "Sable Lightweight" is a working name until the app is named.
+light = '--light' in sys.argv
+LIGHT_NAME = 'Sable Lightweight'
+app = root / 'build' / (f'{LIGHT_NAME}.app' if light else 'Sable Markdown Writer Preview.app' if preview else 'Sable Markdown Writer.app')
 contents = app / 'Contents'
 for name in ['MacOS', 'Resources', 'Frameworks']:
     (contents / name).mkdir(parents=True, exist_ok=True)
@@ -12,11 +15,13 @@ binary_dir = pathlib.Path(os.environ.get('QUILL_BINARY_DIR', str(scratch / 'rele
 shutil.copy2(binary_dir / 'Quill', contents / 'MacOS/Quill')
 shutil.copy2(root / 'docs/Sable Guide.md', contents / 'Resources/Sable Guide.md')
 shutil.copy2(root / 'LICENSE', contents / 'Resources/LICENSE.txt')
-shutil.copy2(root / 'Assets/Sable.icns', contents / 'Resources/Sable.icns')
+# Sable Lightweight has its own sage icon, packaged under the name Info.plist points at.
+icon = root / 'Assets/SableLightweight.icns' if light else root / 'Assets/Sable.icns'
+shutil.copy2(icon, contents / 'Resources/Sable.icns')
 # The sample Fiction Project the app offers on first launch and from Help. Copied as it is, never edited in the bundle.
 sample = contents / 'Resources/Sample Project'
 if sample.exists(): shutil.rmtree(sample)
-shutil.copytree(root / 'Examples/Sable Sample Project', sample)
+if not light: shutil.copytree(root / 'Examples/Sable Sample Project', sample)
 shutil.copy2(scratch / 'artifacts/sparkle/Sparkle/LICENSE', contents / 'Resources/Sparkle-LICENSE.txt')
 frameworks = list((scratch / 'artifacts').glob('**/macos-arm64_x86_64/Sparkle.framework'))
 if len(frameworks) != 1:
@@ -50,6 +55,11 @@ if preview:
     fixtures = contents / 'Resources/Examples'
     if fixtures.exists(): shutil.rmtree(fixtures)
     shutil.copytree(root / 'Examples', fixtures)
+if light:
+    # Its own bundle ID keeps its settings apart from Sable's. It has no update feed of its own yet, and must never
+    # follow Sable's, which would replace it with Sable Markdown Writer.
+    info.update(CFBundleIdentifier='local.quill.light', CFBundleName=LIGHT_NAME, CFBundleDisplayName=LIGHT_NAME)
+    info.pop('SUFeedURL', None); info.pop('SUPublicEDKey', None)
 plistlib.dump(info, open(contents / 'Info.plist', 'wb'))
 identity = os.environ.get('SIGNING_IDENTITY', '-')
 flags = ['--force', '--sign', identity, '--preserve-metadata=entitlements,identifier']

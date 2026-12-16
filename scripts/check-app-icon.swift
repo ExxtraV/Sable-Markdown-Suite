@@ -29,7 +29,8 @@ struct Bitmap {
     }
 }
 
-let path = "Assets/Sable.icns"
+// Sable Lightweight's icon is checked the same way: check-app-icon Assets/SableLightweight.icns
+let path = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Assets/Sable.icns"
 guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { fail("Can't open \(path)") }
 var sizes = Set<Int>()
 for index in 0..<CGImageSourceGetCount(source) {
@@ -64,4 +65,4 @@ for needed in [16, 32, 64, 128, 256, 512, 1024] where !sizes.contains(needed) { 
 guard let masterSource = CGImageSourceCreateWithURL(URL(fileURLWithPath: "Assets/sable-icon-dark-1024.png") as CFURL, nil),
       let master = CGImageSourceCreateImageAtIndex(masterSource, 0, nil) else { fail("Can't open the icon master") }
 if master.width != 1024 || master.height != 1024 { fail("The icon master should be 1024x1024, not \(master.width)x\(master.height)") }
-print("Passed: Sable.icns has every size, follows the macOS grid (824-of-1024 body, rounded, centered), fills the canvas at small sizes, and keeps the mark readable.")
+print("Passed: \(path) has every size, follows the macOS grid (824-of-1024 body, rounded, centered), fills the canvas at small sizes, and keeps the mark readable.")

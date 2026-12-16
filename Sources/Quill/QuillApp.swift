@@ -50,21 +50,23 @@ struct QuillApp: App {
                 .environmentObject(browser)
         }
         .commands {
-            WritingCommands(openSampleProject: { SampleProjectOpener.open(browser: browser) })
+            WritingCommands(light: Edition.isLight, openSampleProject: { SampleProjectOpener.open(browser: browser) })
             CommandGroup(replacing: .newItem) {
                 Button("New Markdown File") { SingleDocumentCoordinator.shared.newDocument() }
                     .keyboardShortcut("n")
                 Button("Open Markdown File…") { SingleDocumentCoordinator.shared.chooseDocument() }
                     .keyboardShortcut("o")
-                Button("Open Fiction Project…") { FictionProjectOpener.open(browser: browser) }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
-                RecentProjectsMenu(browser: browser)
+                if !Edition.isLight {
+                    Button("Open Fiction Project…") { FictionProjectOpener.open(browser: browser) }
+                        .keyboardShortcut("o", modifiers: [.command, .shift])
+                    RecentProjectsMenu(browser: browser)
+                }
             }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…", action: updater.check).disabled(!updater.canCheck)
             }
             CommandGroup(after: .textEditing) {
-                Button("Find in Manuscript…") {
+                Button(Edition.isLight ? "Find…" : "Find in Manuscript…") {
                     let item = NSMenuItem()
                     item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
                     NSApp.sendAction(#selector(NSTextView.performFindPanelAction(_:)), to: nil, from: item)
@@ -88,7 +90,7 @@ struct QuillApp: App {
                 Button("Paste as Markdown") { send(#selector(WritingTextView.pasteAsMarkdown(_:))) }.keyboardShortcut("v", modifiers: [.command, .control])
             }
         }
-        Window("Sentence Structure", id: "sentence-options") { SentenceOptions() }
+        Window("Sentence Structure", id: "sentence-options") { SentenceOptions(showsNames: !Edition.isLight) }
             .windowResizability(.contentSize)
         Window("Markdown Cheat Sheet", id: "markdown-cheat-sheet") { MarkdownCheatSheet() }
             .windowResizability(.contentMinSize)
@@ -198,6 +200,8 @@ struct WritingView: View {
     @AppStorage(RecentFiles.enabledKey) private var showRecentTab = false
     @AppStorage(RecentFiles.storageKey) private var recentOpens = ""
     @AppStorage(RecentProjects.storageKey) private var recentProjects = ""
+    @AppStorage(DefaultAppOffer.askedKey) private var askedToBeDefault = false
+    @State private var offeringDefault = false
 
     /// The editor counts as you type, so the status bar never has to count a whole manuscript itself.
     private var count: Int { commands.words(in: document.text) }
@@ -216,11 +220,13 @@ struct WritingView: View {
     private var sessionWords: Int { bankedWords + max(0, count - (startingWords ?? count)) }
     /// The saved width, kept within what the desk can lay out: an older, narrower width is lifted to the minimum.
     private var deskWidth: Double { min(420, max(240, sidebarWidth)) }
+    /// Whether the writing desk is out. The lightweight editor has no desk.
+    private var deskShown: Bool { sidebar && !Edition.isLight }
     private var colorScheme: ColorScheme? { WritingTheme.named(themeName).dark ? .dark : .light }
 
     var body: some View {
         workspace
-            .frame(minWidth: (sidebar ? deskWidth + 440 : 560) + (parallelURL == nil ? 0 : 370), minHeight: 520)
+            .frame(minWidth: (deskShown ? deskWidth + 440 : 560) + (parallelURL == nil ? 0 : 370), minHeight: 520)
             .preferredColorScheme(colorScheme)
             .tint(.gray)
             .onAppear(perform: prepareWorkspace)
@@ -230,7 +236,7 @@ struct WritingView: View {
             .onChange(of: deadlineGoalEnabled) { _, _ in refreshGoalFooter() }
             .sheet(isPresented: $needsSetup) { folderSetup }
             .sheet(isPresented: $showStyle) { writingStyleSheet }
-            .sheet(isPresented: $showToolbarCustomizer) { ToolbarCustomizer(stored: $toolbarTools, close: { showToolbarCustomizer = false }) }
+            .sheet(isPresented: $showToolbarCustomizer) { ToolbarCustomizer(stored: $toolbarTools, close: { showToolbarCustomizer = false }, light: Edition.isLight) }
             .focusedSceneValue(\.writingActions, writingActions)
             .background(WindowConfigurator())
             // The editor hands typing to `document.text` in batches; the typing signal marks the document edited at once.
@@ -257,18 +263,22 @@ struct WritingView: View {
                 writingDesk.frame(width: deskWidth).overlay(alignment: .trailing) { sidebarResizeHandle }
                 Divider()
             }
-            .modifier(QuietWhileTyping(typing: commands.typing, enabled: sidebar && deskFades && !reading))
-            .offset(x: sidebar ? 0 : -(deskWidth + 1))
-            .frame(width: sidebar ? deskWidth + 1 : 0, alignment: .leading)
+            .modifier(QuietWhileTyping(typing: commands.typing, enabled: deskShown && deskFades && !reading))
+            .offset(x: deskShown ? 0 : -(deskWidth + 1))
+            .frame(width: deskShown ? deskWidth + 1 : 0, alignment: .leading)
             .clipped()
-            .allowsHitTesting(sidebar)
-            .accessibilityHidden(!sidebar)
+            .allowsHitTesting(deskShown)
+            .accessibilityHidden(!deskShown)
             HSplitView {
                 editorPanel.frame(minWidth: 420)
                 parallelPane
             }
         }
-        .quietAnimation(.smooth(duration: 0.3), value: sidebar)
+        .quietAnimation(.smooth(duration: 0.3), value: deskShown)
+        .sheet(isPresented: $offeringDefault) {
+            // Counted as asked only once it is on screen, so a window that closes first doesn't use up the question.
+            DefaultAppOffer(close: { offeringDefault = false }).onAppear { askedToBeDefault = true }
+        }
     }
 
     /// A thin strip on the desk's edge; drag it to make the desk wider or narrower. VoiceOver adjusts it up and down
@@ -343,7 +353,7 @@ struct WritingView: View {
                 Button("Done") { showStyle = false }.keyboardShortcut(.defaultAction)
             }.padding(.horizontal, 20).padding(.vertical, 14)
             Divider()
-            Form { WritingStyleControls() }.formStyle(.grouped)
+            Form { WritingStyleControls(showsSceneTags: !Edition.isLight) }.formStyle(.grouped)
         }
         .frame(width: 540, height: 660)
         .onExitCommand { showStyle = false }
@@ -447,7 +457,7 @@ struct WritingView: View {
     /// Once a day, when the manuscript has changed, keeps a snapshot without being asked.
     private func takeDailySnapshot() async {
         // Only a Fiction Project is kept automatically; a file from elsewhere never gets a folder dropped beside it unasked.
-        guard autoSnapshots, browser.projectURL != nil, let scope = revisionScope(), scope.isProject else { return }
+        guard !Edition.isLight, autoSnapshots, browser.projectURL != nil, let scope = revisionScope(), scope.isProject else { return }
         let root = scope.root, files = scope.files, order = scope.chapterOrder
         _ = await Task.detached(priority: .utility) { Revisions.automaticIfDue(root: root, files: files, chapterOrder: order) }.value
     }
@@ -607,7 +617,7 @@ struct WritingView: View {
         let edge = toolbarEdge
         return HoverToolbar(edge: edge, enabled: toolbarEnabled, autoHide: effectiveAutoHide, keepOpen: showToolbarOptions) {
             AnyLayout(edge.vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 2))) {
-                let tools = ToolbarLayout.tools(from: toolbarTools)
+                let tools = ToolbarLayout.tools(from: toolbarTools, light: Edition.isLight)
                 ForEach(Array(tools.enumerated()), id: \.element.id) { index, tool in
                     if index > 0, tools[index - 1].group != tool.group { barDivider }
                     toolButton(tool)
@@ -663,7 +673,7 @@ struct WritingView: View {
         case "spelling": return { spellCheckEnabled.toggle() }
         case "find": return { startFindInProject() }
         case "tag": return { tagSceneSignal += 1 }
-        case "export": return { if browser.projectURL != nil { startManuscriptExport() } else { startDocumentExport() } }
+        case "export": return { if browser.projectURL != nil && !Edition.isLight { startManuscriptExport() } else { startDocumentExport() } }
         case "snapshot": return { startRevisions(saving: true) }
         case "revisions": return { startRevisions(saving: false) }
         case "import": return { startImport() }
@@ -702,8 +712,17 @@ struct WritingView: View {
 
     private func prepareWorkspace() {
         if startingWords == nil { startingWords = count }
+        // Sable Lightweight asks once, on its first window, whether it should open Markdown and text files.
+        // A moment after the window settles: a sheet asked for while the first window is still being set up never shows.
+        if Edition.isLight && !askedToBeDefault {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                guard !askedToBeDefault, !DefaultAppOffer.claimed else { return }
+                DefaultAppOffer.claimed = true
+                offeringDefault = true
+            }
+        }
         // A window opened on a file from Finder never starts with setup: the writer came to open that file.
-        needsSetup = browser.writingFolder == nil && !browser.declinedWritingFolder && fileURL == nil
+        needsSetup = !Edition.isLight && browser.writingFolder == nil && !browser.declinedWritingFolder && fileURL == nil
         activeURL = fileURL
         if let fileURL { browser.follow(fileURL) }
         let binding = $document
@@ -768,8 +787,8 @@ struct WritingView: View {
             HStack(spacing: 10) {
                 Image(systemName: whereabouts == .inTrash ? "trash" : "exclamationmark.triangle").accessibilityHidden(true)
                 Text(whereabouts == .inTrash
-                     ? "“\(name)” is in the Trash. Sable is still saving it there, so emptying the Trash would delete it."
-                     : "“\(name)” was deleted outside Sable. Your words are still here; save to put the file back.")
+                     ? "“\(name)” is in the Trash. \(Edition.name) is still saving it there, so emptying the Trash would delete it."
+                     : "“\(name)” was deleted outside \(Edition.name). Your words are still here; save to put the file back.")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if whereabouts == .inTrash, lastPlacedURL != nil {
@@ -868,7 +887,7 @@ struct WritingView: View {
             .padding(.leading, edge == .left ? reserve : 0)
             .padding(.trailing, edge == .right ? reserve : 0)
             .accessibilitySortPriority(2)
-            .overlay { cardDock.accessibilitySortPriority(1) }
+            .overlay { if !Edition.isLight { cardDock.accessibilitySortPriority(1) } }
             .overlay { hoverToolbar.accessibilitySortPriority(3) }
             .sheet(item: $exportSource) { source in ExportSheet(source: source, close: { exportSource = nil }) }
             .sheet(item: $findRequest) { request in
@@ -895,7 +914,7 @@ struct WritingView: View {
             .task(id: browser.projectURL) { await takeDailySnapshot() }
             .onChange(of: browser.projectURL, initial: true) { _, project in
                 // Entering a project, by any road, is what makes it recent. The sample that ships with Sable isn't the writer's.
-                guard let project, project.lastPathComponent.hasPrefix(SampleProject.copyName) == false else { return }
+                guard !Edition.isLight, let project, project.lastPathComponent.hasPrefix(SampleProject.copyName) == false else { return }
                 let updated = RecentProjects.adding(project, to: recentProjects)
                 if updated != recentProjects { recentProjects = updated }
             }
@@ -921,7 +940,7 @@ struct WritingView: View {
                              pageWidth: pageWidth, commands: commands, fontFamily: fontFamily,
                              lineSpacing: lineSpacing, focusParagraph: focus, focusGradient: focusStyle == "gradient", readOnly: reading, syntaxClasses: syntaxClasses,
                              colorVersion: colorVersion, spellCheckEnabled: spellCheckEnabled, typewriterMode: typewriterMode,
-                             nameHighlighter: nameHighlights && browser.projectURL != nil && (activeURL == nil || browser.isInProject(activeURL)) ? cardIndex.highlighter : nil, nameShimmer: nameStyle == "shimmer",
+                             nameHighlighter: !Edition.isLight && nameHighlights && browser.projectURL != nil && (activeURL == nil || browser.isInProject(activeURL)) ? cardIndex.highlighter : nil, nameShimmer: nameStyle == "shimmer",
                              nameKinds: Set(CardKind.allCases.filter { ($0 == .character && nameCharacters) || ($0 == .location && nameLocations) || ($0 == .lore && nameLore) }),
                              nameCards: cardIndex.cards, openNameFile: switchPrimaryDocument, showNameCard: showCard,
                              dimMarkers: dimMarkers, smartTypography: smartTypography, transparentBackground: wantsPaperBehindText,
@@ -929,7 +948,7 @@ struct WritingView: View {
                              sidebarGesture: { sidebar.toggle() }, place: place)
                     .opacity(reading ? 0 : 1).allowsHitTesting(!reading).accessibilityHidden(reading)
                 if reading { ReadingView(text: document.text, family: fontFamily, size: fontSize, spacing: lineSpacing, width: pageWidth, transparent: wantsPaperBehindText, sidebarGesture: { sidebar.toggle() }, place: place) }
-                sceneLayer
+                if !Edition.isLight { sceneLayer }
             }
             .onChange(of: reading) { _, value in
                 if value { commands.editor?.window?.makeFirstResponder(nil) }
@@ -957,8 +976,8 @@ struct WritingView: View {
                     .popover(isPresented: $showHelp) {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Keep your hands on the story").font(.headline)
-                            Text("⌘B bold · ⌘I italic · ⌘K link · ⇧⌘X strikethrough\n⇧⌘H heading · ⇧⌘8 bullets · ⇧⌘7 numbers · ⇧⌘L scene break · ⌘F find\nReturn continues a list; Tab indents it\nTab / Escape: move past closing markers\nReturn: leave formatting and start a new line\n⇧⌘F: paragraph focus · ⌃⌘S: writing desk")
-                            Text("Click a file in the writing desk to switch to it; drag files and folders to rearrange them. Use the arrow keys to move through the list, Return to open, ⇧Return to rename, ⌘Delete to trash. Control-click for colors, pins, and more. A two-finger horizontal swipe shows or hides the desk.")
+                            Text("⌘B bold · ⌘I italic · ⌘K link · ⇧⌘X strikethrough\n⇧⌘H heading · ⇧⌘8 bullets · ⇧⌘7 numbers · ⇧⌘L scene break · ⌘F find\nReturn continues a list; Tab indents it\nTab / Escape: move past closing markers\nReturn: leave formatting and start a new line\n" + (Edition.isLight ? "⇧⌘F: paragraph focus" : "⇧⌘F: paragraph focus · ⌃⌘S: writing desk"))
+                            if !Edition.isLight { Text("Click a file in the writing desk to switch to it; drag files and folders to rearrange them. Use the arrow keys to move through the list, Return to open, ⇧Return to rename, ⌘Delete to trash. Control-click for colors, pins, and more. A two-finger horizontal swipe shows or hides the desk.") }
                             Text("Visual styles, focus dimming, and prose suggestions never change your saved Markdown.").foregroundStyle(.secondary)
                         }.padding(22).frame(width: 370)
                     }
@@ -985,46 +1004,54 @@ struct PreferencesView: View {
         TabView {
             Form {
                 FileHandlingSettings()
-                Section("Writing desk") {
-                    RecentTabToggle()
-                    Text("Adds a Recent tab beside Files and Outline, listing the files you have open, newest first. It's off until you turn it on, and turning it off forgets the list.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Toggle("Fade the desk while I type", isOn: $deskFades)
-                    Text("After a few seconds of steady typing, the desk fades almost away where it is, so it stops pulling at your eye and the page never moves. Move the mouse and it comes straight back.")
-                        .font(.caption).foregroundStyle(.secondary)
+                if Edition.isLight {
+                    UpdateSettings(updater: updater)
+                    Section("Writing goal") {
+                        Stepper("Session goal: \(sessionGoal) words", value: $sessionGoal, in: 0...10000, step: 100)
+                        Text("Set the goal to 0 to hide it.").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Section("Writing desk") {
+                        RecentTabToggle()
+                        Text("Adds a Recent tab beside Files and Outline, listing the files you have open, newest first. It's off until you turn it on, and turning it off forgets the list.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Toggle("Fade the desk while I type", isOn: $deskFades)
+                        Text("After a few seconds of steady typing, the desk fades almost away where it is, so it stops pulling at your eye and the page never moves. Move the mouse and it comes straight back.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    WritingFolderSettings()
+                    UpdateSettings(updater: updater)
+                    Section("Revisions") {
+                        Toggle("Keep a daily snapshot of my manuscript", isOn: $autoSnapshots)
+                        Text("In a Fiction Project, Sable saves a copy of your chapters once a day if anything changed, and keeps the newest 20. Snapshots you save yourself are never removed. Find them under File → Revision History.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Section("Writing goal") {
+                        Stepper("Session goal: \(sessionGoal) words", value: $sessionGoal, in: 0...10000, step: 100)
+                        Text("Set the goal to 0 to hide it.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Section("Goal with a deadline") { WritingGoalSection() }
+                    Section("Writing record") { WritingRecordSection() }
+                    Section("Sable Guide") {
+                        Button("Regenerate Guide…") { regenerateGuide() }
+                        if let guideMessage { Text(guideMessage).font(.caption).foregroundStyle(.secondary) }
+                        else { Text("Adds a fresh copy of the Markdown guide to your writing folder.").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    .confirmationDialog("A guide is already in your writing folder.", isPresented: $confirmGuide) {
+                        Button("Replace It", role: .destructive) { writeGuide(replacing: true) }
+                        Button("Keep Both") { writeGuide(replacing: false) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { Text("Replacing it discards any changes you made to that file. Keep Both saves the new copy with a number.") }
                 }
-                WritingFolderSettings()
-                UpdateSettings(updater: updater)
-                Section("Revisions") {
-                    Toggle("Keep a daily snapshot of my manuscript", isOn: $autoSnapshots)
-                    Text("In a Fiction Project, Sable saves a copy of your chapters once a day if anything changed, and keeps the newest 20. Snapshots you save yourself are never removed. Find them under File → Revision History.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Section("Writing goal") {
-                    Stepper("Session goal: \(sessionGoal) words", value: $sessionGoal, in: 0...10000, step: 100)
-                    Text("Set the goal to 0 to hide it.").font(.caption).foregroundStyle(.secondary)
-                }
-                Section("Goal with a deadline") { WritingGoalSection() }
-                Section("Writing record") { WritingRecordSection() }
-                Section("Sable Guide") {
-                    Button("Regenerate Guide…") { regenerateGuide() }
-                    if let guideMessage { Text(guideMessage).font(.caption).foregroundStyle(.secondary) }
-                    else { Text("Adds a fresh copy of the Markdown guide to your writing folder.").font(.caption).foregroundStyle(.secondary) }
-                }
-                .confirmationDialog("A guide is already in your writing folder.", isPresented: $confirmGuide) {
-                    Button("Replace It", role: .destructive) { writeGuide(replacing: true) }
-                    Button("Keep Both") { writeGuide(replacing: false) }
-                    Button("Cancel", role: .cancel) {}
-                } message: { Text("Replacing it discards any changes you made to that file. Keep Both saves the new copy with a number.") }
             }
             .formStyle(.grouped)
             .tabItem { Label("General", systemImage: "gearshape") }
 
-            Form { WritingStyleControls() }
+            Form { WritingStyleControls(showsSceneTags: !Edition.isLight) }
                 .formStyle(.grouped)
                 .tabItem { Label("Writing", systemImage: "textformat") }
 
-            ScrollView { SentenceOptions().frame(maxWidth: .infinity) }
+            ScrollView { SentenceOptions(showsNames: !Edition.isLight).frame(maxWidth: .infinity) }
                 .tabItem { Label("Highlights", systemImage: "highlighter") }
 
             Form {

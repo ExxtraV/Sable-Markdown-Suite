@@ -14,6 +14,10 @@ import Foundation
         precondition(ToolbarLayout.encode(ToolbarLayout.writers) == ToolbarLayout.writers.joined(separator: ","), "Encoding round-trips")
         precondition(ToolbarLayout.ids(from: ToolbarLayout.encode(ToolbarLayout.all.map(\.id))) == ids, "Everything round-trips")
         precondition(ToolbarLayout.tools(from: "bullets").first?.group == .blocks && ToolbarLayout.tool("bold")?.editsText == true && ToolbarLayout.tool("desk")?.editsText == false, "Groups and text-editing flags")
-        print("Passed: toolbar tools (unique, described, presets valid, storage parsing, order, defaults).")
+        precondition(ToolbarLayout.suiteOnly.allSatisfy { ids.contains($0) }, "Suite-only tools are real tools")
+        precondition(ToolbarLayout.tools(from: ToolbarLayout.defaultToken, light: true).map(\.id) == ["reading", "style", "focus"], "The lightweight editor's default toolbar has no desk")
+        precondition(ToolbarLayout.tools(from: "desk,bold,revisions,export", light: true).map(\.id) == ["bold", "export"], "The lightweight editor skips suite tools")
+        precondition(ToolbarLayout.tools(from: "desk,bold,revisions", light: false).map(\.id) == ["desk", "bold", "revisions"], "Sable keeps every tool")
+        print("Passed: toolbar tools (unique, described, presets valid, storage parsing, order, defaults, lightweight editor).")
     }
 }

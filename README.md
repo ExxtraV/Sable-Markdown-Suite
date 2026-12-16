@@ -164,6 +164,8 @@ Apple references: [document-based apps](https://developer.apple.com/documentatio
 
 `sh scripts/build-preview.sh` builds a separate **Sable Markdown Writer Preview.app** with its own preferences and a copy of the sample project. Its `QUILL_PREVIEW` fixture setup is excluded from the normal app, allowing UI checks without closing an existing draft. Normal app updates take effect after saving work and restarting Sable.
 
+`sh scripts/build-light.sh` builds **Sable Lightweight.app** (a working name), a plain Markdown editor made from the same code without the writing desk, Fiction Projects, or story tools. It isn't released yet. See CONTRIBUTING.md for how the two apps share code.
+
 ## In-app updates
 
 The app now includes Sparkle, a Check for Updates menu item, and automatic-check settings. The public feed and signing key are configured in UpdateConfig.json; checks require a published release to succeed. Installation is manual. Settings → General has a **Get beta updates** option (off by default) for the occasional rougher build published ahead of a stable release. The GitHub workflow prepares Sparkle-signed community draft releases by default (stable, or beta pre-releases only opted-in users receive), with an optional Apple-notarized mode; pushing code does not release an update. See [the setup and release guide](docs/UPDATES.md). The GitHub signing secret and an end-to-end install/relaunch test are still required before relying on updates.

@@ -191,6 +191,15 @@ Build and open the app (quit any older copy first), choose Help → Open Sample 
 
 `sh scripts/build-preview.sh` builds a separate **Sable Markdown Writer Preview.app** with its own preferences and copied sample documents (`QUILL_PREVIEW`), so you can exercise first-run UI without disturbing your own writing folder or closing an existing draft.
 
+## Lightweight editor build
+
+`sh scripts/build-light.sh` builds **Sable Lightweight.app** (a working name), a plain Markdown editor made from the same code with `-DSABLE_LIGHT`. It opens and edits Markdown files with Sable's editor, themes, focus, reading mode, and export, and leaves out the writing desk, Fiction Projects, cards, scene tags, name highlighting, revisions, project search, the Story Timeline, and Scrivener import.
+
+- `Sources/Quill/Edition.swift` holds `Edition.isLight`. Gate suite features on it in the app's own views (`QuillApp.swift`), and pass a plain flag into views that check scripts compile (`WritingCommands`, `WritingStyleControls`, `SentenceOptions`, `ToolbarCustomizer`), so no check's file list has to grow.
+- `ToolbarLayout.suiteOnly` lists the toolbar tools the lightweight editor skips; `scripts/check-toolbar.swift` covers it.
+- `scripts/package-app.py --light` gives it its own bundle ID (`local.quill.light`), so its settings stay apart from Sable's, and strips the update feed. It has no feed of its own yet, and must never follow Sable's, which would replace it with Sable Markdown Writer. CI builds it and checks both.
+- A fix to the editor lands in both apps. Check a change in both when it touches anything the lightweight editor keeps.
+
 ## Branch and PR flow
 
 1. Branch from `main`.

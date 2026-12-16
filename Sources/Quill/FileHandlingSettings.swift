@@ -39,10 +39,10 @@ struct FileHandlingSettings: View {
 
     var body: some View {
         Section("Markdown files") {
-            row("Markdown files open with", status: model.markdown, buttonTitle: "Make Sable the Default for Markdown", type: .markdownDocument)
-            Text("Sable never changes this by itself, and macOS asks you to confirm. To switch back, select a Markdown file in Finder, choose File → Get Info, pick another app under Open with, and click Change All.")
+            row("Markdown files open with", status: model.markdown, buttonTitle: "Make \(Edition.name) the Default for Markdown", type: .markdownDocument)
+            Text("\(Edition.name) never changes this by itself, and macOS asks you to confirm. To switch back, select a Markdown file in Finder, choose File → Get Info, pick another app under Open with, and click Change All.")
                 .font(.caption).foregroundStyle(.secondary)
-            row("Plain text (.txt) files open with", status: model.plainText, buttonTitle: "Make Sable the Default for Plain Text", type: .plainText)
+            row("Plain text (.txt) files open with", status: model.plainText, buttonTitle: "Make \(Edition.name) the Default for Plain Text", type: .plainText)
             Text("Left as it is unless you choose. macOS treats every plain-text file this way, not only .txt.")
                 .font(.caption).foregroundStyle(.secondary)
             if let message = model.message { Text(message).font(.caption).foregroundStyle(.red) }
@@ -60,10 +60,34 @@ struct FileHandlingSettings: View {
 
     private static func describe(_ status: DefaultAppStatus) -> String {
         switch status {
-        case .sable: return "Sable Markdown Writer"
+        case .sable: return Edition.fullName
         case let .other(name): return name
         case .none: return "No app chosen"
         }
+    }
+}
+
+/// Sable Lightweight's question on first launch: should it open Markdown and plain text files? Asked once. Nothing
+/// changes unless the writer chooses, and macOS asks them to confirm. Settings → General has the same choice later.
+struct DefaultAppOffer: View {
+    static let askedKey = "askedToBeDefaultApp"
+    /// Set when one window takes the question, so a launch that opens two windows asks once, not twice.
+    @MainActor static var claimed = false
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Open your files with \(Edition.name)?").font(.title3.weight(.semibold)).accessibilitySectionHeading()
+            Text("\(Edition.name) can be the app that opens Markdown and plain text files when you double-click them in Finder. Nothing changes unless you choose, and you can change it any time in Settings.")
+                .fixedSize(horizontal: false, vertical: true)
+            Form { FileHandlingSettings() }.formStyle(.grouped).frame(height: 250)
+            HStack {
+                Spacer()
+                Button("Done", action: close).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24).frame(width: 520)
+        .onExitCommand(perform: close)
     }
 }
 

@@ -73,6 +73,14 @@ enum ToolbarLayout {
 
     static func tools(from stored: String) -> [ToolbarTool] { ids(from: stored).compactMap(tool) }
 
+    /// Tools that belong to the writing desk, Fiction Projects, or a folder of files. The lightweight editor has none of those.
+    static let suiteOnly: Set<String> = ["desk", "names", "find", "tag", "snapshot", "revisions", "timeline"]
+
+    /// The tools on the toolbar. In the lightweight editor, suite tools are skipped, though a stored layout keeps them.
+    static func tools(from stored: String, light: Bool) -> [ToolbarTool] {
+        light ? tools(from: stored).filter { !suiteOnly.contains($0.id) } : tools(from: stored)
+    }
+
     static func encode(_ ids: [String]) -> String { ids.joined(separator: ",") }
 }
 
@@ -81,10 +89,13 @@ enum ToolbarLayout {
 struct ToolbarCustomizer: View {
     @Binding var stored: String
     let close: () -> Void
+    /// The lightweight editor offers no suite tools.
+    var light = false
     @State private var selected: String?
     @State private var picked: String?
 
-    private var chosen: [String] { ToolbarLayout.ids(from: stored) }
+    private func offered(_ ids: [String]) -> [String] { light ? ids.filter { !ToolbarLayout.suiteOnly.contains($0) } : ids }
+    private var chosen: [String] { offered(ToolbarLayout.ids(from: stored)) }
     private func set(_ ids: [String]) { stored = ToolbarLayout.encode(ids) }
 
     private func move(_ id: String, by step: Int) {
@@ -115,9 +126,9 @@ struct ToolbarCustomizer: View {
                 .font(.callout).foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Text("Start from").font(.caption).foregroundStyle(.secondary)
-                Button("Minimal") { set(ToolbarLayout.minimal) }
-                Button("Writer’s set") { set(ToolbarLayout.writers) }
-                Button("Everything") { set(ToolbarLayout.all.map(\.id)) }
+                Button("Minimal") { set(offered(ToolbarLayout.minimal)) }
+                Button("Writer’s set") { set(offered(ToolbarLayout.writers)) }
+                Button("Everything") { set(offered(ToolbarLayout.all.map(\.id))) }
                 Button("Empty") { set([]) }
             }.controlSize(.small)
             HStack(alignment: .top, spacing: 14) {
@@ -160,7 +171,7 @@ struct ToolbarCustomizer: View {
                     Text("Available").font(.headline).accessibilitySectionHeading()
                     List(selection: $picked) {
                         ForEach(ToolbarTool.Group.allCases, id: \.self) { group in
-                            let tools = ToolbarLayout.all.filter { $0.group == group && !chosen.contains($0.id) }
+                            let tools = ToolbarLayout.all.filter { $0.group == group && !chosen.contains($0.id) && offered([$0.id]).isEmpty == false }
                             if !tools.isEmpty {
                                 Section(group.rawValue) {
                                     ForEach(tools) { tool in

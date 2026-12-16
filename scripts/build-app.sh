@@ -26,12 +26,21 @@ case "$DEVELOPER" in */CommandLineTools)
         break
     done
 esac
+# SABLE_LIGHT=1 builds the lightweight Markdown editor from the same code, in its own scratch folder (see build-light.sh).
+SCRATCH=.build
+EDITION=
+PACKAGE_FLAGS=
+if [ "${SABLE_LIGHT:-0}" = 1 ]; then
+    SCRATCH=.build-light
+    EDITION="-Xswiftc -DSABLE_LIGHT"
+    PACKAGE_FLAGS=--light
+fi
 if [ "${UNIVERSAL_BUILD:-0}" = 1 ]; then
-    swift build -c release --disable-sandbox $BUILD_SYSTEM --cache-path "$PWD/.build/package-cache" --arch arm64 --arch x86_64
-    QUILL_BINARY_DIR=$(swift build -c release --disable-sandbox $BUILD_SYSTEM --show-bin-path --arch arm64 --arch x86_64)
+    swift build -c release --disable-sandbox $BUILD_SYSTEM --cache-path "$PWD/.build/package-cache" --scratch-path "$PWD/$SCRATCH" $EDITION --arch arm64 --arch x86_64
+    QUILL_BINARY_DIR=$(swift build -c release --disable-sandbox $BUILD_SYSTEM --scratch-path "$PWD/$SCRATCH" $EDITION --show-bin-path --arch arm64 --arch x86_64)
 else
-    swift build -c release --disable-sandbox $BUILD_SYSTEM --cache-path "$PWD/.build/package-cache"
-    QUILL_BINARY_DIR=$(swift build -c release --disable-sandbox $BUILD_SYSTEM --show-bin-path)
+    swift build -c release --disable-sandbox $BUILD_SYSTEM --cache-path "$PWD/.build/package-cache" --scratch-path "$PWD/$SCRATCH" $EDITION
+    QUILL_BINARY_DIR=$(swift build -c release --disable-sandbox $BUILD_SYSTEM --scratch-path "$PWD/$SCRATCH" $EDITION --show-bin-path)
 fi
 export QUILL_BINARY_DIR
-python3 scripts/package-app.py .build
+python3 scripts/package-app.py "$SCRATCH" $PACKAGE_FLAGS

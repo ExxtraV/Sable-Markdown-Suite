@@ -980,25 +980,39 @@ struct WritingCommands: Commands {
     @AppStorage("reviewProse") private var reviewProse = true
     @Environment(\.openWindow) private var openWindow
     private let openSampleProject: () -> Void
-    init(openSampleProject: @escaping () -> Void = {}) { self.openSampleProject = openSampleProject }
+    /// The lightweight editor has no desk, Fiction Projects, or story tools, so their menu items stay out.
+    private let light: Bool
+    init(light: Bool = false, openSampleProject: @escaping () -> Void = {}) {
+        self.light = light
+        self.openSampleProject = openSampleProject
+    }
     var body: some Commands {
         CommandGroup(after: .saveItem) {
             Divider()
-            Button("Export Manuscript…") { actions?.exportManuscript() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(actions?.canExportManuscript != true)
-            Button("Export This Document…") { actions?.exportDocument() }.disabled(actions == nil)
-            Button("Import Document…") { actions?.importDocument() }.disabled(actions == nil)
-            Button("Import Scrivener Project…") { actions?.importScrivener() }.disabled(actions == nil)
-            Divider()
-            Button("Save Snapshot…") { actions?.saveSnapshot() }.keyboardShortcut("s", modifiers: [.command, .option]).disabled(actions == nil)
-            Button("Revision History…") { actions?.revisions() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(actions == nil)
-            Button("Story Timeline…") { actions?.storyTimeline() }.keyboardShortcut("y", modifiers: [.command, .option]).disabled(actions?.canExportManuscript != true)
+            if light {
+                Button("Export…") { actions?.exportDocument() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(actions == nil)
+                Button("Import Document…") { actions?.importDocument() }.disabled(actions == nil)
+            } else {
+                Button("Export Manuscript…") { actions?.exportManuscript() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(actions?.canExportManuscript != true)
+                Button("Export This Document…") { actions?.exportDocument() }.disabled(actions == nil)
+                Button("Import Document…") { actions?.importDocument() }.disabled(actions == nil)
+                Button("Import Scrivener Project…") { actions?.importScrivener() }.disabled(actions == nil)
+                Divider()
+                Button("Save Snapshot…") { actions?.saveSnapshot() }.keyboardShortcut("s", modifiers: [.command, .option]).disabled(actions == nil)
+                Button("Revision History…") { actions?.revisions() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(actions == nil)
+                Button("Story Timeline…") { actions?.storyTimeline() }.keyboardShortcut("y", modifiers: [.command, .option]).disabled(actions?.canExportManuscript != true)
+            }
         }
         CommandGroup(after: .textEditing) {
-            Button("Find & Replace in Project…") { actions?.findInProject() }.keyboardShortcut("f", modifiers: [.command, .option, .shift]).disabled(actions == nil)
+            if !light {
+                Button("Find & Replace in Project…") { actions?.findInProject() }.keyboardShortcut("f", modifiers: [.command, .option, .shift]).disabled(actions == nil)
+            }
         }
         CommandGroup(after: .toolbar) {
-            Toggle("Show Writing Desk", isOn: $sidebar).keyboardShortcut("s", modifiers: [.command, .control])
-            Toggle("Fade Writing Desk While Typing", isOn: $deskFades)
+            if !light {
+                Toggle("Show Writing Desk", isOn: $sidebar).keyboardShortcut("s", modifiers: [.command, .control])
+                Toggle("Fade Writing Desk While Typing", isOn: $deskFades)
+            }
             Toggle("Show Toolbar", isOn: $toolbarEnabled).keyboardShortcut("t", modifiers: [.command, .option])
             Menu("Toolbar") {
                 Picker("Position", selection: $toolbarEdge) {
@@ -1013,21 +1027,25 @@ struct WritingCommands: Commands {
             Button("Paragraph Focus") { actions?.focus() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Writing Style…") { actions?.style() }.keyboardShortcut(",", modifiers: [.command, .option]).disabled(actions == nil)
             Button("Sentence Structure…") { actions?.sentences() }.keyboardShortcut("j", modifiers: [.command, .option]).disabled(actions == nil)
-            Toggle("Highlight Names & Places", isOn: $nameHighlights)
+            if !light { Toggle("Highlight Names & Places", isOn: $nameHighlights) }
             Toggle("Check Spelling & Grammar as I Type", isOn: $spellCheckEnabled)
             Toggle("Prose Suggestions", isOn: $reviewProse)
-            Button("Tag Scene…") { actions?.tagScene() }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(actions == nil)
+            if !light {
+                Button("Tag Scene…") { actions?.tagScene() }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(actions == nil)
+            }
             Divider()
             Button("Zoom In") { WritingZoom.step(0.1) }.keyboardShortcut("=", modifiers: .command)
             Button("Zoom Out") { WritingZoom.step(-0.1) }.keyboardShortcut("-", modifiers: .command)
             Button("Actual Size") { WritingZoom.reset() }.keyboardShortcut("0", modifiers: .command)
         }
         CommandGroup(replacing: .help) {
-            Button("Sable Guide") { Tutorial.open() }
+            if !light { Button("Sable Guide") { Tutorial.open() } }
             Button("Markdown Cheat Sheet") { openWindow(id: "markdown-cheat-sheet") }
             Divider()
-            Button("Open Sample Project", action: openSampleProject)
-            Divider()
+            if !light {
+                Button("Open Sample Project", action: openSampleProject)
+                Divider()
+            }
             Button("Report a Bug…") { openWindow(id: "report-a-bug") }
             Button("Send Feedback or Ideas") { NSWorkspace.shared.open(BugReport.ideasURL) }
         }

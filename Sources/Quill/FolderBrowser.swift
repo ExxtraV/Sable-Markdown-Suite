@@ -1674,31 +1674,54 @@ struct FolderBrowserSection: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    /// The category's fold button, with its VoiceOver actions. Kept apart from the header so each expression
+    /// stays small enough for the compiler to type-check quickly.
+    private func categoryToggle(_ category: DeskCategory, count: Int, folded: Bool) -> some View {
+        let label: String = "Category " + category.name
+        let items: String = count == 1 ? "item" : "items"
+        let state: String = folded ? "collapsed" : "expanded"
+        let value: String = "\(count) " + items + ", " + state
+        let hint: String = folded ? "Expands the category" : "Collapses the category"
+        let button = Button { foldCategory(category) } label: { categoryLabel(category, count: count, folded: folded) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(Text(value))
+            .accessibilityHint(Text(hint))
+            .accessibilityAddTraits(.isHeader)
+        return categoryActions(button, category)
+    }
+
+    /// VoiceOver's actions on a category header, the same as its context menu.
+    private func categoryActions(_ view: some View, _ category: DeskCategory) -> some View {
+        view
+        .accessibilityAction(named: "New Markdown file in category") { promptNew(.file, category: category) }
+        .accessibilityAction(named: "New folder in category") { promptNew(.folder, category: category) }
+        .accessibilityAction(named: "Rename") { promptCategory(category) }
+        .accessibilityAction(named: "Move up") { attempt { try browser.moveCategory(category.id, by: -1) } }
+        .accessibilityAction(named: "Move down") { attempt { try browser.moveCategory(category.id, by: 1) } }
+    }
+
+    private func categoryLabel(_ category: DeskCategory, count: Int, folded: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 8, weight: .bold)).frame(width: 10)
+            if let color = category.color { Circle().fill(color.color).frame(width: 7, height: 7) }
+            Text(category.name.uppercased()).lineLimit(1)
+            Text("\(count)").foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 9.5, weight: .semibold)).tracking(1.1).foregroundStyle(.secondary)
+        .padding(.horizontal, 8).padding(.vertical, 5).contentShape(Rectangle())
+    }
+
+    private func foldCategory(_ category: DeskCategory) {
+        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .smooth(duration: 0.2)) { browser.toggleCategory(category.id) }
+    }
+
     private func categoryHeader(_ category: DeskCategory, count: Int, first: Bool) -> some View {
         let id = "category:\(category.id)"
         let folded = browser.isCategoryFolded(category.id)
         return HStack(spacing: 4) {
-            Button { withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .smooth(duration: 0.2)) { browser.toggleCategory(category.id) } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 8, weight: .bold)).frame(width: 10)
-                    if let color = category.color { Circle().fill(color.color).frame(width: 7, height: 7) }
-                    Text(category.name.uppercased()).lineLimit(1)
-                    Text("\(count)").foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .font(.system(size: 9.5, weight: .semibold)).tracking(1.1).foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 5).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Category \(category.name)")
-            .accessibilityValue("\(count) \(count == 1 ? "item" : "items"), \(folded ? "collapsed" : "expanded")")
-            .accessibilityHint(folded ? "Expands the category" : "Collapses the category")
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityAction(named: "New Markdown file in category") { promptNew(.file, category: category) }
-            .accessibilityAction(named: "New folder in category") { promptNew(.folder, category: category) }
-            .accessibilityAction(named: "Rename") { promptCategory(category) }
-            .accessibilityAction(named: "Move up") { attempt { try browser.moveCategory(category.id, by: -1) } }
-            .accessibilityAction(named: "Move down") { attempt { try browser.moveCategory(category.id, by: 1) } }
+            categoryToggle(category, count: count, folded: folded)
             // The same quiet "+" a folder shows on hover, for making something that starts out in this category.
             if hoveredHeader == id && browser.canManageCategories {
                 Menu {
@@ -1716,29 +1739,31 @@ struct FolderBrowserSection: View {
         .background(targetedHeader == id ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .dropDestination(for: URL.self) { urls, _ in dropOnHeader(urls, category: category.id) } isTargeted: { setTargeted(id, $0) }
         .help("Drag folders and files here to file them under \(category.name)")
-        .contextMenu {
-            if browser.canManageCategories {
-                Button("New Markdown File in \(category.name)…") { promptNew(.file, category: category) }
-                Button("New Folder in \(category.name)") { promptNew(.folder, category: category) }
-                Divider()
-            }
-            Button("Rename…") { promptCategory(category) }
-            Menu("Color") {
-                ForEach(MarkColor.allCases, id: \.self) { color in
-                    Button { attempt { try browser.setCategoryColor(category.id, color) } } label: {
-                        Label { Text(browser.label(for: color) + (category.color == color ? " ✓" : "")) } icon: { Image(nsImage: color.swatch) }
-                    }
-                }
-                if category.color != nil { Divider(); Button("No Color") { attempt { try browser.setCategoryColor(category.id, nil) } } }
-            }
+        .contextMenu { categoryMenu(category) }
+    }
+
+    @ViewBuilder private func categoryMenu(_ category: DeskCategory) -> some View {
+        if browser.canManageCategories {
+            Button("New Markdown File in \(category.name)…") { promptNew(.file, category: category) }
+            Button("New Folder in \(category.name)") { promptNew(.folder, category: category) }
             Divider()
-            Button("Move Up") { attempt { try browser.moveCategory(category.id, by: -1) } }.disabled(browser.categories.first?.id == category.id)
-            Button("Move Down") { attempt { try browser.moveCategory(category.id, by: 1) } }.disabled(browser.categories.last?.id == category.id)
-            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([category.url]) }
-            Divider()
-            Button("Turn into Regular Folder") { attempt { try browser.removeCategory(category.id) } }
-                .help("\(category.name) stays a folder with everything still inside; it just stops being a category")
         }
+        Button("Rename…") { promptCategory(category) }
+        Menu("Color") {
+            ForEach(MarkColor.allCases, id: \.self) { color in
+                Button { attempt { try browser.setCategoryColor(category.id, color) } } label: {
+                    Label { Text(browser.label(for: color) + (category.color == color ? " ✓" : "")) } icon: { Image(nsImage: color.swatch) }
+                }
+            }
+            if category.color != nil { Divider(); Button("No Color") { attempt { try browser.setCategoryColor(category.id, nil) } } }
+        }
+        Divider()
+        Button("Move Up") { attempt { try browser.moveCategory(category.id, by: -1) } }.disabled(browser.categories.first?.id == category.id)
+        Button("Move Down") { attempt { try browser.moveCategory(category.id, by: 1) } }.disabled(browser.categories.last?.id == category.id)
+        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([category.url]) }
+        Divider()
+        Button("Turn into Regular Folder") { attempt { try browser.removeCategory(category.id) } }
+            .help("\(category.name) stays a folder with everything still inside; it just stops being a category")
     }
 
     private func setTargeted(_ id: String, _ on: Bool) {
