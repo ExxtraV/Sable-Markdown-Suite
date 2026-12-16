@@ -4,7 +4,7 @@
 // Writes Assets/sable-lightweight-icon-1024.png. Then build the .icns with:
 //   sh scripts/build-icon.sh Assets/sable-lightweight-icon-1024.png Assets/SableLightweight.icns master
 // The page keeps the macOS tile shape: since macOS 26, an icon of any other shape is boxed in a gray tile.
-// The head is Sable's own vector head (Assets/sable-head.svg), mirrored and recolored; nothing is generated.
+// The head is Sable's own vector head (Assets/sable-head.svg); nothing is generated.
 // Coordinates are master points with a top-left origin; the master's tile spans 40 to 984.
 import AppKit
 
@@ -16,7 +16,7 @@ func color(_ hex: UInt32) -> CGColor {
 }
 let paper: UInt32 = 0xF4F0E6
 let sage: UInt32 = 0x506257     // the back of the page, shown by the turned corner
-let deep: UInt32 = 0x34493D     // the sable
+let deep: UInt32 = 0x34493D     // the sable's outline, ears and eye (baked into Assets/sable-head.svg)
 let rule: UInt32 = 0xDDD8CC
 let behind: UInt32 = 0xC9D1CB
 
@@ -34,32 +34,15 @@ func place(_ image: CGImage, in rect: CGRect, on context: CGContext) {
     context.draw(image, in: rect)
     context.restoreGState()
 }
-// The head: Sable's own vector head (Assets/sable-head.svg, the head shapes alone from the Sable Writer logo's
-// Affinity file), drawn at 1920 pixels wide on a transparent canvas.
+// The head: Sable's own vector head (Assets/sable-head.svg: the head, ears, eye, nose and outline from the Sable
+// Writer logo's vectors, already mirrored to face left and colored), drawn on a transparent canvas.
 guard let vector = NSImage(contentsOf: URL(fileURLWithPath: "Assets/sable-head.svg")) else { fatalError("Can't read Assets/sable-head.svg") }
-let headWidth = 1920, headHeight = Int(Double(headWidth) * vector.size.height / vector.size.width)
+let headWidth = 1500, headHeight = Int(Double(headWidth) * vector.size.height / vector.size.width)
 let headRep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: headWidth, pixelsHigh: headHeight, bitsPerSample: 8, samplesPerPixel: 4,
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
 NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: headRep)
 vector.draw(in: NSRect(x: 0, y: 0, width: headWidth, height: headHeight)); NSGraphicsContext.restoreGraphicsState()
-let head = headRep.cgImage!
-
-// Mirror it to face left, recolor (black to deep sage, white to paper), and crop to what shows.
-let hw = head.width, hh = head.height
-var pixels = [UInt8](repeating: 0, count: hw * hh * 4)
-let tint = CGContext(data: &pixels, width: hw, height: hh, bitsPerComponent: 8, bytesPerRow: hw * 4, space: space, bitmapInfo: premultiplied)!
-tint.translateBy(x: CGFloat(hw), y: 0); tint.scaleBy(x: -1, y: 1)
-tint.draw(head, in: CGRect(x: 0, y: 0, width: hw, height: hh))
-var minX = hw, minY = hh, maxX = 0, maxY = 0
-let dark = color(deep).components!, light = color(paper).components!
-for y in 0..<hh { for x in 0..<hw {
-    let i = (y * hw + x) * 4, alpha = Double(pixels[i + 3])
-    guard alpha > 0 else { continue }
-    if alpha > 128 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) }
-    let lightness = (Double(pixels[i]) + Double(pixels[i + 1]) + Double(pixels[i + 2])) / 3 / alpha
-    for c in 0..<3 { pixels[i + c] = UInt8((Double(dark[c]) * (1 - lightness) + Double(light[c]) * lightness) * alpha) }
-} }
-let sable = tint.makeImage()!.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1))!
+let sable = headRep.cgImage!
 
 // A full-bleed sheet of paper: render-icon.swift trims it to the macOS tile shape.
 let icon = canvas(side, side)
@@ -81,8 +64,8 @@ icon.addPath(polygon([(fold, top), (right, top + depth), (fold, top + depth)]));
 icon.restoreGState()
 
 // The sleeping head, large, a little below and left of center so it clears the turned corner.
-let width = 660.0, height = width * Double(sable.height) / Double(sable.width)
-place(sable, in: CGRect(x: 480 - width / 2, y: 600 - height / 2, width: width, height: height), on: icon)
+let width = 500.0, height = width * Double(sable.height) / Double(sable.width)
+place(sable, in: CGRect(x: 480 - width / 2, y: 590 - height / 2, width: width, height: height), on: icon)
 
 try! NSBitmapImageRep(cgImage: icon.makeImage()!).representation(using: .png, properties: [:])!
     .write(to: URL(fileURLWithPath: "Assets/sable-lightweight-icon-1024.png"))
