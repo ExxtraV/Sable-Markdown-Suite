@@ -20,6 +20,30 @@
     .catch(function () {});
 })();
 
+// Sable Lightweight's buttons point at the newest Lightweight release (tagged lightweight-v…), which GitHub never
+// marks as latest. Until one is found they keep their link to /lightweight/download, a list of Lightweight releases.
+(function () {
+  var buttons = document.querySelectorAll('[data-download-light]');
+  if (!buttons.length || !window.fetch) return;
+  fetch('https://api.github.com/repos/ExxtraV/Sable-Markdown-Suite/releases?per_page=30', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (response) { return response.ok ? response.json() : Promise.reject(); })
+    .then(function (releases) {
+      var release = releases.filter(function (r) { return !r.draft && !r.prerelease && /^lightweight-v/.test(r.tag_name || ''); })[0];
+      if (!release) return;
+      var assets = release.assets || [];
+      var pick = assets.filter(function (a) { return /\.dmg$/i.test(a.name); })[0] || assets.filter(function (a) { return /\.zip$/i.test(a.name); })[0];
+      if (!pick) return;
+      var isDisk = /\.dmg$/i.test(pick.name);
+      buttons.forEach(function (button) { button.href = pick.browser_download_url; });
+      document.querySelectorAll('[data-download-light-note]').forEach(function (note) {
+        var mb = Math.round(pick.size / 104857.6) / 10;
+        note.textContent = release.tag_name.replace(/^lightweight-/, '') + ', ' + mb + ' MB ' + (isDisk ? 'disk image' : 'zip archive');
+        note.hidden = false;
+      });
+    })
+    .catch(function () {});
+})();
+
 // The tour. Each step has its own clip of the real app. With Reduce Motion (or an old browser) nothing
 // plays by itself: the clips show their still frame and get controls, so playing one is the visitor's choice.
 // Otherwise, on wide screens one pinned window plays the clip for the step in the middle of the window and

@@ -7,7 +7,8 @@ Twitter card tags. Every video is muted, plays inline, has an aria-label, a
 poster, and stays under 3 MB. Blog posts also need og:type article with
 published and modified times and BlogPosting JSON-LD. Also: every image has alt text and
 width and height; internal links and #anchors resolve; JSON-LD parses; the
-home page's softwareVersion matches Info.plist; and sitemap.xml lists every
+home page's softwareVersion matches Info.plist; links to a path vercel.json
+redirects count as working; and sitemap.xml lists every
 indexable page (and only real pages) with a valid, not-future lastmod.
 
 Titles over 60 characters and descriptions over 155 are reported as notes, not
@@ -101,10 +102,24 @@ def url_for(path):
     return SITE + "/" + rel[:-len(".html")]
 
 
+def redirect_sources():
+    """Paths vercel.json redirects elsewhere (such as /lightweight/download); links to them count as working."""
+    try:
+        config = json.loads((SITE_DIR / "vercel.json").read_text())
+    except (OSError, ValueError):
+        return set()
+    return {r.get("source") for r in config.get("redirects", [])}
+
+
+REDIRECTS = redirect_sources()
+
+
 def resolve_internal(href, pages):
     """Returns (exists, anchor_ok) for a site-relative link."""
     path, _, anchor = href.partition("#")
     path = path.split("?")[0]
+    if path in REDIRECTS:
+        return True, True
     if path in ("", "/"):
         target = SITE_DIR / "index.html"
     else:

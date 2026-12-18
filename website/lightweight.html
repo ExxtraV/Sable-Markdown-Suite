@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sable Lightweight: Edit Markdown Files Simply</title>
+<meta name="description" content="Sable Lightweight is a lightweight markdown and txt editor designed to minimize distractions.">
+<link rel="canonical" href="https://sablewriter.app/lightweight">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131820">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAFAF8">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sable Markdown Writer">
+<meta property="og:url" content="https://sablewriter.app/lightweight">
+<meta property="og:title" content="Sable Lightweight: Edit Markdown Files Simply">
+<meta property="og:description" content="Sable Lightweight is a lightweight markdown and txt editor designed to minimize distractions.">
+<meta property="og:image" content="https://sablewriter.app/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Sable logo, a sable asleep and curled nose to tail with a pen nib tucked into its body, beside the words Sable Markdown Writer: A Mac App about Focused Writing.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Sable Lightweight: Edit Markdown Files Simply">
+<meta name="twitter:description" content="Sable Lightweight is a lightweight markdown and txt editor designed to minimize distractions.">
+<meta name="twitter:image" content="https://sablewriter.app/og.jpg">
+<meta name="twitter:image:alt" content="The Sable logo, a sable asleep and curled nose to tail with a pen nib tucked into its body, beside the words Sable Markdown Writer: A Mac App about Focused Writing.">
+<link rel="alternate" type="application/rss+xml" title="Sable Markdown Writer blog" href="/blog/feed.xml">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/site.css?v=26">
+<script src="/theme.js?v=2"></script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+  {"@type":"SoftwareApplication","@id":"https://sablewriter.app/lightweight#app","name":"Sable Lightweight","url":"https://sablewriter.app/lightweight","description":"Sable Lightweight is a lightweight markdown and txt editor designed to minimize distractions.","applicationCategory":"ProductivityApplication","operatingSystem":"macOS 14 or later","softwareRequirements":"macOS 14 (Sonoma) or later; Apple Silicon or Intel","image":"https://sablewriter.app/brand/lightweight-icon.png","downloadUrl":"https://sablewriter.app/lightweight/download","license":"https://github.com/ExxtraV/Sable-Markdown-Suite/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://sablewriter.app/#org"},"publisher":{"@id":"https://sablewriter.app/#org"},"sameAs":["https://github.com/ExxtraV/Sable-Markdown-Suite"]},
+  {"@type":"FAQPage","mainEntity":[
+    {"@type":"Question","name":"How much does it cost?","acceptedAnswer":{"@type":"Answer","text":"Sable Lightweight is free to download from this site."}},
+    {"@type":"Question","name":"Can I use it alongside Sable?","acceptedAnswer":{"@type":"Answer","text":"Yes. Both programs edit markdown and txt files the same way; however, both cater to different use cases. They are separate apps with separate settings."}},
+    {"@type":"Question","name":"Will my files work in Sable Markdown Writer or another application?","acceptedAnswer":{"@type":"Answer","text":"Markdown or .txt files can be opened in Sable Markdown Writer or any other application that supports those formats."}},
+    {"@type":"Question","name":"How do updates work?","acceptedAnswer":{"@type":"Answer","text":"Sable uses Sparkle to push automatic updates."}}
+  ]}
+]}
+</script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.2" class="fill"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+  <symbol id="i-themes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" class="fill"/></symbol>
+  <symbol id="i-reading" viewBox="0 0 24 24"><path d="M12 6.5c-2-1.6-4.8-2-8-1.5v13c3.2-.5 6 0 8 1.5 2-1.5 4.8-2 8-1.5V5c-3.2-.5-6-.1-8 1.5z"/><path d="M12 6.5v13"/></symbol>
+  <symbol id="i-sentences" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/><path d="M17 11.5l3 1-3 1" /></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M8.5 9.5H6.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2M12 3v11M8.5 6.5 12 3l3.5 3.5"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3.5h8.5L18 7v12.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M14.5 3.5V7H18M8 11h8M8 14h8M8 17h5"/></symbol>
+  <symbol id="i-nib" viewBox="0 0 24 24"><path d="M12 21.5 6.5 12 9 5.5h6l2.5 6.5z"/><path d="M12 21.5v-8"/><circle cx="12" cy="12" r="1.6"/><path d="M9 5.5V3h6v2.5"/></symbol>
+  <symbol id="i-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.8"/><circle cx="12" cy="16.8" r=".9" class="fill"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.4 3 8 7 9.8 4-1.8 7-5.4 7-9.8V5.8z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 12 12"><path class="fill" d="M6 .5l1.3 3.6 3.8.2-3 2.4 1 3.7L6 8.3l-3.1 2.1 1-3.7-3-2.4 3.8-.2z"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site"><div class="bar">
+  <a class="brand" href="/"><img src="/icon-64.png" alt="" width="32" height="32"><span>Sable Markdown Writer</span></a>
+  <div class="bar-end"><nav aria-label="Main"><a href="/lightweight" aria-current="page">Lightweight</a><a href="/guide">Guide</a><a href="/blog">Blog</a><a href="#download">Download</a></nav><div class="themes" role="group" aria-label="Site theme"><button type="button" data-set-theme="paper" aria-pressed="false"><i aria-hidden="true"></i>Paper</button><button type="button" data-set-theme="midnight" aria-pressed="false"><i aria-hidden="true"></i>Midnight</button><button type="button" data-set-theme="arcane" aria-pressed="false"><i aria-hidden="true"></i>Arcane</button></div></div>
+</div></header>
+
+<main id="main">
+  <section class="first" aria-labelledby="name">
+    <img class="mark app-icon" src="/brand/lightweight-icon.png" alt="The Sable Lightweight icon: a sheet of paper with a turned-down corner and the head of a sable." width="512" height="512">
+    <h1 id="name"><span class="md" aria-hidden="true">#</span>Sable Lightweight</h1>
+    <p class="line">A simplified lightweight markdown editor.</p>
+    <div class="actions"><a class="button" data-download-light href="/lightweight/download">Download for Mac</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite">Read the source on GitHub</a></div>
+    <p class="quiet" data-download-light-note hidden></p>
+  </section>
+
+  <section class="part column" id="about" aria-label="About Sable Lightweight">
+    <p class="lede">Sable Lightweight is a lightweight markdown and txt editor designed to minimize distractions. It has the same themes, paragraph focus, and customizability of the Markdown Writer, but with the fiction suite left out. Its built for opening files, editing files, and saving files. Simple and to the point.</p>
+  </section>
+
+  <section class="part column features" id="inside" aria-labelledby="inside-h">
+    <h2 id="inside-h">What’s inside</h2>
+    <article class="step">
+      <h3><svg class="icon step-icon" aria-hidden="true" focusable="false"><use href="#i-focus"/></svg>Paragraph Focus</h3>
+      <p>The toggle-able Paragraph focus mode will dim the surrounding paragraphs allowing you to focus on the paragraph you are currently writing.</p>
+      <p class="keys"><span class="caps" aria-label="Shift Command F"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd></span> Paragraph Focus</p>
+    </article>
+    <article class="step">
+      <h3><svg class="icon step-icon" aria-hidden="true" focusable="false"><use href="#i-themes"/></svg>Various Themes</h3>
+      <p>Customize your writing experience with different themes, fonts, and other customizability options to make Sable fit your aesthetic.</p>
+      <p class="keys"><span class="caps" aria-label="Option Command comma"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>,</kbd></span> Writing Style</p>
+    </article>
+    <article class="step">
+      <h3><svg class="icon step-icon" aria-hidden="true" focusable="false"><use href="#i-reading"/></svg>Reading Mode</h3>
+      <p>Toggle on Reading Mode to view your writing without the markdown formatting marks.</p>
+      <p class="keys"><span class="caps" aria-label="Shift Command R"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>R</kbd></span> Reading Mode</p>
+    </article>
+    <article class="step">
+      <h3><svg class="icon step-icon" aria-hidden="true" focusable="false"><use href="#i-sentences"/></svg>Sentence Structure / Prose Suggestions</h3>
+      <p>Toggle on sentence structure to highlight specific linguistic elements of your writing, and using the Prose Suggestion feature to cross out writing habits, undesirable words, or writing mistakes as they arise.</p>
+      <p class="keys"><span class="caps" aria-label="Option Command J"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>J</kbd></span> Sentence Structure</p>
+    </article>
+    <article class="step">
+      <h3><svg class="icon step-icon" aria-hidden="true" focusable="false"><use href="#i-export"/></svg>Import and Export Features</h3>
+      <p>Import Word, RTF, or HTML documents and export your writing into PDF, EPUB, Word, or Markdown.</p>
+      <p class="keys"><span class="caps" aria-label="Shift Command E"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>E</kbd></span> Export</p>
+    </article>
+  </section>
+
+  <section class="part column" id="left-out" aria-labelledby="left-out-h">
+    <h2 id="left-out-h">What’s left out</h2>
+    <p><b>Sable Lightweight</b> is designed to be a simplified version of Sable that cuts the fiction suite and any excess features that are unneccesary for a simple markdown editor. Good for light editing and short notes.</p>
+    <p class="quiet"><a href="/">Get Sable Markdown Writer</a></p>
+  </section>
+
+  <section class="part column" id="open-files" aria-labelledby="open-files-h">
+    <svg class="icon lead-icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>
+    <h2 id="open-files-h">Opens your Markdown files</h2>
+    <p>Sable Lightweight is designed to open your markdown files from your files and allow you to quickly edit them. The first launch asks if you’d like Sable Lightweight to be your default for .md and for .txt files, which is entirely up to you.</p>
+  </section>
+
+  <section class="part column" id="compare" aria-labelledby="compare-h">
+    <h2 id="compare-h">Which Sable is right for you?</h2>
+    <div class="table-wrap">
+      <table class="compare">
+        <thead><tr><th scope="col"><span class="visually-hidden">Feature</span></th><th scope="col">Sable Lightweight</th><th scope="col">Sable Markdown Writer</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Paragraph Focus, Reading Mode, themes</th><td>Yes</td><td>Yes</td></tr>
+          <tr><th scope="row">Sentence Structure, Prose Suggestions</th><td>Yes</td><td>Yes</td></tr>
+          <tr><th scope="row">Export to PDF, EPUB, Word, Markdown</th><td>One document</td><td>One document or a whole manuscript</td></tr>
+          <tr><th scope="row">Writing desk and Fiction Projects</th><td>No</td><td>Yes</td></tr>
+          <tr><th scope="row">Character cards, scene tags, name highlighting</th><td>No</td><td>Yes</td></tr>
+          <tr><th scope="row">Story timeline and Manuscript tab</th><td>No</td><td>Yes</td></tr>
+          <tr><th scope="row">Snapshots and revision history</th><td>No</td><td>Yes</td></tr>
+          <tr><th scope="row">Opens .md and .txt from Finder</th><td>Asks on first launch</td><td>In Settings, if you choose</td></tr>
+          <tr><th scope="row">Files</th><td>Plain Markdown</td><td>Plain Markdown and ordinary folders</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>If you need a simple lightweight editor, Sable Lightweight is for you. If you do extensive writing, especially in fiction, we recommend Sable Markdown Writer.</p>
+  </section>
+
+  <div class="break" aria-hidden="true"><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg></div>
+  <section class="part wide statement" id="files" aria-labelledby="files-h">
+    <h2 id="files-h"><span>No Account. No Collection. No Proprietary Files.</span> <span>All Markdown. All Yours. All Local.</span></h2>
+  </section>
+
+  <div class="break" aria-hidden="true"><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg></div>
+  <section class="part column" id="no-ai" aria-labelledby="no-ai-h">
+    <svg class="icon lead-icon" aria-hidden="true" focusable="false"><use href="#i-nib"/></svg>
+    <h2 id="no-ai-h">No AI Integration</h2>
+    <p>Sable will never directly integrate AI into the program. We encourage you to put <em>your</em> prose on the page, and focus on improving your craft. Writing requires practice and challenge to learn and grow, which you won’t get from having a robot write for you.</p>
+  </section>
+
+  <div class="break" aria-hidden="true"><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg></div>
+  <section class="part column" id="questions" aria-labelledby="questions-h">
+    <svg class="icon lead-icon" aria-hidden="true" focusable="false"><use href="#i-question"/></svg>
+    <h2 id="questions-h">Questions</h2>
+    <div class="faq">
+      <details><summary>How much does it cost?</summary><p>Sable Lightweight is free to download from this site.</p></details>
+      <details><summary>Can I use it alongside Sable?</summary><p>Yes. Both programs edit markdown and txt files the same way; however, both cater to different use cases. They are separate apps with separate settings.</p></details>
+      <details><summary>Will my files work in Sable Markdown Writer or another application?</summary><p>Markdown or .txt files can be opened in Sable Markdown Writer or any other application that supports those formats.</p></details>
+      <details><summary>How do updates work?</summary><p>Sable uses Sparkle to push automatic updates.</p></details>
+    </div>
+  </section>
+
+  <div class="break" aria-hidden="true"><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg><svg class="star"><use href="#i-star"/></svg></div>
+  <section class="part column download" id="download" aria-labelledby="download-h">
+    <img class="mark app-icon" src="/brand/lightweight-icon.png" alt="The Sable Lightweight icon" width="512" height="512" loading="lazy">
+    <h2 id="download-h">Edit Markdown Files Simply.</h2>
+    <div class="actions">
+      <a class="button" data-download-light href="/lightweight/download">Download for Mac</a>
+      <p class="quiet" data-download-light-note hidden></p>
+      <div class="quick-open">
+        <p class="quiet">Quickest first open: drag Sable Lightweight into Applications, then paste this into Terminal and press Return.</p>
+        <div class="command"><code id="quick-command">xattr -dr com.apple.quarantine &quot;/Applications/Sable Lightweight.app&quot;</code><button type="button" class="copy" data-copy="quick-command" hidden>Copy</button></div>
+      </div>
+      <div class="links"><a href="#first-open">Opening Sable Lightweight the first time</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">Release notes</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite">Read the source on GitHub</a></div>
+    </div>
+  </section>
+
+  <section class="part column" id="first-open" aria-labelledby="first-open-h">
+    <svg class="icon lead-icon" aria-hidden="true" focusable="false"><use href="#i-shield"/></svg>
+    <h2 id="first-open-h">Opening Sable Lightweight for the first time</h2>
+    <p>Instructions from Claude: Sable Lightweight is signed for updates but isn’t notarized by Apple, which needs a paid developer membership, so macOS blocks it the first time you open it. You let it through once, in one of two ways, and never again after that.</p>
+    <h3>The quick way: Terminal</h3>
+    <ol class="steps">
+      <li>Open the disk image and drag Sable Lightweight into your <b>Applications</b> folder.</li>
+      <li>Open <b>Terminal</b>. It’s in Applications → Utilities, or press ⌘Space and type “Terminal”.</li>
+      <li>Copy this line, paste it into Terminal, and press Return:
+        <div class="command"><code id="first-open-command">xattr -dr com.apple.quarantine &quot;/Applications/Sable Lightweight.app&quot;</code><button type="button" class="copy" data-copy="first-open-command" hidden>Copy</button></div></li>
+      <li>Open Sable Lightweight from Applications like any other app.</li>
+    </ol>
+    <p class="quiet">What it does: macOS flags every app you download as “from the internet,” and Gatekeeper blocks an unnotarized app carrying that flag. The command removes the flag from Sable Lightweight and changes nothing else. Terminal prints nothing when it works.</p>
+    <h3>Or approve it in System Settings</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Step</th><th scope="col">What you’ll see</th><th scope="col">What to do</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1</th><td>Open Sable Lightweight from your Applications folder. macOS says it “can’t be opened” or that Apple couldn’t check it for malware.</td><td>Click <b>Done</b>. Don’t choose “Move to Bin”.</td></tr>
+          <tr><th scope="row">2</th><td>Open <b>System Settings → Privacy &amp; Security</b> and scroll down to the Security section. It says “Sable Lightweight” was blocked.</td><td>Click <b>Open Anyway</b>.</td></tr>
+          <tr><th scope="row">3</th><td>macOS asks once more and may want your password or Touch ID.</td><td>Confirm, then click <b>Open</b>.</td></tr>
+          <tr><th scope="row">4</th><td>Sable Lightweight opens and asks whether it should open your Markdown and text files when you double-click them.</td><td>Choose either. From now on it opens like any other app. Updates arrive inside Sable Lightweight, verified with the project’s signing key.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="quiet">On macOS 14 you can also Control-click the app and choose <b>Open</b>, then <b>Open</b> again. Whichever way you choose, only do it for a download from this page or the <a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">GitHub releases</a>.</p>
+  </section>
+</main>
+
+<footer class="site"><div class="bar"><span><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/blob/main/TRADEMARK.md">Sable Markdown Writer™</a> — free and open source (MIT).</span><nav aria-label="Footer"><a href="/guide">Guide</a><a href="/blog">Blog</a><a href="/privacy">Privacy</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite">GitHub</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">Releases</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/issues">Report a bug</a></nav></div></footer>
+<script src="/site.js?v=20" defer></script>
+</body>
+</html>

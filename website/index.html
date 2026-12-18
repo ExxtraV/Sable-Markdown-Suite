@@ -25,7 +25,7 @@
 <meta name="twitter:image:alt" content="The Sable logo, a sable asleep and curled nose to tail with a pen nib tucked into its body, beside the words Sable Markdown Writer: A Mac App about Focused Writing.">
 <link rel="alternate" type="application/rss+xml" title="Sable Markdown Writer blog" href="/blog/feed.xml">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="stylesheet" href="/site.css?v=25">
+<link rel="stylesheet" href="/site.css?v=26">
 <script src="/theme.js?v=2"></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
@@ -37,6 +37,7 @@
     {"@type":"Question","name":"Does Sable lock my writing into a proprietary format?","acceptedAnswer":{"@type":"Answer","text":"No, all written files are Markdown files, which can be opened by any other markdown editor or program that supports markdown."}},
     {"@type":"Question","name":"Will you release a Windows version?","acceptedAnswer":{"@type":"Answer","text":"A Windows port is not currently in the works."}},
     {"@type":"Question","name":"Who is Sable for?","acceptedAnswer":{"@type":"Answer","text":"Anybody who writes and prefers a clutter-free and focused workspace. Sable is designed to be a great markdown editor first and foremost, with a suite of features for fiction writers on top."}},
+    {"@type":"Question","name":"What’s Sable Lightweight?","acceptedAnswer":{"@type":"Answer","text":"Sable Lightweight is a lightweight markdown and txt editor designed to minimize distractions. It has the same themes, paragraph focus, and customizability of the Markdown Writer, but with the fiction suite left out. Its built for opening files, editing files, and saving files. Simple and to the point."}},
     {"@type":"Question","name":"Does Sable sync with other devices?","acceptedAnswer":{"@type":"Answer","text":"Sable does not operate a cloud service, but you can connect your writing folder to your preferred cloud provider (iCloud, Dropbox, etc.) to sync your files across devices."}},
     {"@type":"Question","name":"Is Sable on the App Store? Will it support iOS or iPadOS?","acceptedAnswer":{"@type":"Answer","text":"Sable is not on the App Store yet. If it comes, it will have a small cost associated with it. Sable is free to download from this site. Any planned iPad or iPhone releases will have one time payments."}}
   ]}
@@ -59,7 +60,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site"><div class="bar">
   <a class="brand" href="/"><img src="/icon-64.png" alt="" width="32" height="32"><span>Sable Markdown Writer</span></a>
-  <div class="bar-end"><nav aria-label="Main"><a href="/guide">Guide</a><a href="/blog">Blog</a><a href="#download">Download</a></nav><div class="themes" role="group" aria-label="Site theme"><button type="button" data-set-theme="paper" aria-pressed="false"><i aria-hidden="true"></i>Paper</button><button type="button" data-set-theme="midnight" aria-pressed="false"><i aria-hidden="true"></i>Midnight</button><button type="button" data-set-theme="arcane" aria-pressed="false"><i aria-hidden="true"></i>Arcane</button></div></div>
+  <div class="bar-end"><nav aria-label="Main"><a href="/lightweight">Lightweight</a><a href="/guide">Guide</a><a href="/blog">Blog</a><a href="#download">Download</a></nav><div class="themes" role="group" aria-label="Site theme"><button type="button" data-set-theme="paper" aria-pressed="false"><i aria-hidden="true"></i>Paper</button><button type="button" data-set-theme="midnight" aria-pressed="false"><i aria-hidden="true"></i>Midnight</button><button type="button" data-set-theme="arcane" aria-pressed="false"><i aria-hidden="true"></i>Arcane</button></div></div>
 </div></header>
 
 <main id="main">
@@ -70,12 +71,32 @@
     <p class="line">Built for Writers to <em>Focus</em> and Build <em>Expansive Worlds</em>!</p>
     <div class="actions"><a class="button" data-download href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases/latest">Download for Mac</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite">Read the source on GitHub</a></div>
     <p class="quiet" data-download-note hidden></p>
+    <p class="quiet also">Just need to simply edit markdown files? Use <a href="/lightweight">Sable Lightweight</a>.</p>
     <p class="facts">Sable is Free and Open Source.</p>
     <p class="quiet">Free to download from this site. Future App Store releases may have a slight cost.</p>
     <div class="shot-wrap">
       <img class="shot t-paper" src="/screenshots/writing-paper.jpg" alt="Sable's writing page in the Paper theme: a chapter called The Crossing, with only a word count along the bottom." width="2000" height="1193" loading="lazy">
       <img class="shot t-midnight" src="/screenshots/writing-midnight.jpg" alt="Sable's writing page in the Midnight theme: a chapter called The Crossing, with only a word count along the bottom." width="2000" height="1193" loading="lazy">
       <img class="shot t-arcane" src="/screenshots/writing-arcane.jpg" alt="Sable's writing page in the Arcane theme, deep purple with faint motes of light: a chapter called The Crossing, with only a word count along the bottom." width="2000" height="1193" loading="lazy">
+    </div>
+  </section>
+
+  <section class="part wide apps" id="apps" aria-labelledby="apps-h">
+    <h2 id="apps-h" class="visually-hidden">Two Sable apps</h2>
+    <div class="pair">
+      <article class="app-card">
+        <img class="t-paper" src="/brand/mark-primary.png" alt="The Sable logo" width="512" height="512" loading="lazy">
+        <img class="t-night" src="/brand/mark-reverse.png" alt="The Sable logo" width="512" height="512" loading="lazy">
+        <h3 class="visually-hidden">Sable Markdown Writer</h3>
+        <p><b>Sable Markdown Writer</b> is a writing program designed to help writers create expansive worlds with minimal distraction.</p>
+        <div class="card-actions"><a class="button" data-download href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases/latest">Download for Mac</a><a href="#tour">Take the tour</a></div>
+      </article>
+      <article class="app-card">
+        <img src="/brand/lightweight-icon.png" alt="The Sable Lightweight icon" width="512" height="512" loading="lazy">
+        <h3 class="visually-hidden">Sable Lightweight</h3>
+        <p><b>Sable Lightweight</b> is simple program designed to edit and create markdown files and txt.</p>
+        <div class="card-actions"><a class="button" data-download-light href="/lightweight/download">Download for Mac</a><a href="/lightweight">Learn more</a></div>
+      </article>
     </div>
   </section>
 
@@ -149,6 +170,7 @@
       <details><summary>Does Sable lock my writing into a proprietary format?</summary><p>No, all written files are Markdown files, which can be opened by any other markdown editor or program that supports markdown.</p></details>
       <details><summary>Will you release a Windows version?</summary><p>A Windows port is not currently in the works.</p></details>
       <details><summary>Who is Sable for?</summary><p>Anybody who writes and prefers a clutter-free and focused workspace. Sable is designed to be a great markdown editor first and foremost, with a suite of features for fiction writers on top.</p></details>
+      <details><summary>What’s Sable Lightweight?</summary><p>Sable Lightweight is a lightweight markdown and txt editor designed to minimize distractions. It has the same themes, paragraph focus, and customizability of the Markdown Writer, but with the fiction suite left out. Its built for opening files, editing files, and saving files. Simple and to the point. <a href="/lightweight">Learn more</a></p></details>
       <details><summary>Does Sable sync with other devices?</summary><p>Sable does not operate a cloud service, but you can connect your writing folder to your preferred cloud provider (iCloud, Dropbox, etc.) to sync your files across devices.</p></details>
       <details><summary>Is Sable on the App Store? Will it support iOS or iPadOS?</summary><p>Sable is not on the App Store yet. If it comes, it will have a small cost associated with it. Sable is free to download from this site. Any planned iPad or iPhone releases will have one time payments.</p></details>
     </div>
@@ -211,6 +233,6 @@
 </main>
 
 <footer class="site"><div class="bar"><span><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/blob/main/TRADEMARK.md">Sable Markdown Writer™</a> — free and open source (MIT).</span><nav aria-label="Footer"><a href="/guide">Guide</a><a href="/blog">Blog</a><a href="/privacy">Privacy</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite">GitHub</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases">Releases</a><a href="https://github.com/ExxtraV/Sable-Markdown-Suite/issues">Report a bug</a></nav></div></footer>
-<script src="/site.js?v=19" defer></script>
+<script src="/site.js?v=20" defer></script>
 </body>
 </html>

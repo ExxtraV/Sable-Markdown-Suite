@@ -272,3 +272,31 @@ tbody th { font-weight:600; width:3em; }
   @keyframes open { from { opacity:0; transform:translateY(-4px); } }
   .faq details[open] p { animation:open .3s ease both; }
 }
+
+/* Both apps side by side on the home page, and the Lightweight page. */
+.visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
+.first .also { margin:14px 0 0; }
+.apps { margin-top:140px; }
+.pair { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:28px; }
+.app-card { display:flex; flex-direction:column; align-items:flex-start; padding:32px; border:1px solid var(--rule); border-radius:4px; }
+.app-card img { width:72px; height:72px; margin:0 0 18px; }
+.app-card h3 { font-size:24px; margin:0 0 10px; }
+.app-card p { margin:0 0 24px; color:var(--muted); flex:1; }
+.app-card p b { color:var(--ink); font-weight:600; }
+.card-actions { display:flex; align-items:center; flex-wrap:wrap; gap:14px 24px; }
+.card-actions a:not(.button) { font:15px/1.4 var(--sans); color:var(--muted); }
+.first .app-icon { filter:drop-shadow(0 14px 30px rgba(0,0,0,.18)); }
+.download .app-icon { filter:drop-shadow(0 10px 24px rgba(0,0,0,.18)); }
+.lede { font-size:22px; line-height:1.55; }
+.features .step { margin:0 0 56px; }
+.features .step h3 { margin-top:0; }
+.compare tbody th { width:auto; font-weight:400; }
+.compare td { white-space:nowrap; }
+@media (max-width:640px) {
+  .apps { margin-top:96px; }
+  .app-card { padding:24px; }
+  .lede { font-size:19px; }
+  .compare td { white-space:normal; }
+}
+.first .app-icon { width:180px; height:180px; }
+.first + #about { margin-top:120px; }
