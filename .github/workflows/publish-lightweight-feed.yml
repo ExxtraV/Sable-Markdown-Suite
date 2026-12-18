@@ -1,0 +1,53 @@
+name: Publish Sable Lightweight to its update feed
+# Sable Lightweight's feed is the appcast-lightweight.xml file on the lightweight-feed release, a pre-release that
+# holds nothing else, so it never becomes "latest" (which serves Sable's own feed). When you publish a
+# lightweight-v<version> release, this merges its signed item into that feed. It also makes sure the release you
+# just published did not become "latest": if it did, Sable's newest stable release is made latest again, so
+# Sable's own feed keeps working.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: sable-lightweight-feed
+  cancel-in-progress: false
+jobs:
+  feed:
+    if: startsWith(github.event.release.tag_name, 'lightweight-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+      FEED_TAG: lightweight-feed
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Keep Sable's release as latest
+        run: |
+          LATEST=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          case "$LATEST" in
+              lightweight-*)
+                  SABLE=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft | not) | select(.prerelease | not) | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0].tag_name')
+                  [ -n "$SABLE" ] && [ "$SABLE" != null ] || { echo "No Sable stable release to restore as latest." >&2; exit 1; }
+                  gh release edit "$SABLE" --latest
+                  echo "$TAG had become latest; restored $SABLE so Sable's feed keeps working." ;;
+          esac
+      - name: Add the release to Sable Lightweight's feed
+        run: |
+          case "$TAG" in
+              lightweight-v[0-9]*.[0-9]*.[0-9]*) ;;
+              *) echo "$TAG is not a Sable Lightweight release tag; leaving the feed alone." >&2; exit 1 ;;
+          esac
+          mkdir live new merged
+          gh release download "$TAG" --pattern appcast-lightweight.xml --dir new
+          if gh release view "$FEED_TAG" >/dev/null 2>&1; then
+              gh release download "$FEED_TAG" --pattern appcast-lightweight.xml --dir live || true
+          else
+              gh release create "$FEED_TAG" --prerelease --latest=false --title "Sable Lightweight update feed" \
+                  --notes "This holds Sable Lightweight's update feed (appcast-lightweight.xml), which the app checks for updates. Download Sable Lightweight from its own lightweight-v releases."
+          fi
+          python3 scripts/merge-appcast.py live/appcast-lightweight.xml new/appcast-lightweight.xml merged/appcast-lightweight.xml
+          gh release upload "$FEED_TAG" merged/appcast-lightweight.xml --clobber
+          echo "Added $TAG to Sable Lightweight's feed."
