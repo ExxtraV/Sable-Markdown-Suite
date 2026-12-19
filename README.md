@@ -164,7 +164,7 @@ Apple references: [document-based apps](https://developer.apple.com/documentatio
 
 `sh scripts/build-preview.sh` builds a separate **Sable Markdown Writer Preview.app** with its own preferences and a copy of the sample project. Its `QUILL_PREVIEW` fixture setup is excluded from the normal app, allowing UI checks without closing an existing draft. Normal app updates take effect after saving work and restarting Sable.
 
-`sh scripts/build-light.sh` builds **Sable Lightweight.app** (a working name), a plain Markdown editor made from the same code without the writing desk, Fiction Projects, or story tools. It isn't released yet. See CONTRIBUTING.md for how the two apps share code.
+`sh scripts/build-light.sh` builds **Sable Lightweight.app**, a plain Markdown editor made from the same code without the writing desk, Fiction Projects, or story tools. It has its own releases (tagged `lightweight-v…`) and its own update feed; see CONTRIBUTING.md for how the two apps share code, and [the release guide](docs/UPDATES.md#sable-lightweight-releases).
 
 ## In-app updates
 

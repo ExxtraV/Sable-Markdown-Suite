@@ -4,6 +4,10 @@ mode = os.environ.get('DISTRIBUTION_MODE', 'community')
 if mode not in ('community', 'notarized'): raise SystemExit('Unknown distribution mode.')
 channel = os.environ.get('RELEASE_CHANNEL', 'stable')
 if channel not in ('stable', 'beta'): raise SystemExit('Unknown release channel.')
+# SABLE_LIGHT=1 checks a Sable Lightweight release: its own tags (lightweight-v...) and feed file, stable only.
+light = os.environ.get('SABLE_LIGHT') == '1'
+if light and channel != 'stable': raise SystemExit('Sable Lightweight has no beta channel.')
+tag_prefix, feed_name = ('lightweight-v', 'appcast-lightweight.xml') if light else ('v', 'appcast.xml')
 required = ['RELEASE_VERSION', 'RELEASE_BUILD', 'SPARKLE_PUBLIC_KEY', 'SPARKLE_PRIVATE_KEY', 'GITHUB_REPOSITORY']
 if mode == 'notarized':
     required += ['SIGNING_IDENTITY', 'CERTIFICATE', 'CERTIFICATE_PASSWORD', 'APPLE_ID', 'APPLE_TEAM_ID', 'APPLE_APP_PASSWORD']
@@ -21,12 +25,13 @@ metadata = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}']))
 if metadata['private']: raise SystemExit('This release feed requires public downloads; private repositories need a separate public distribution channel.')
 pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', f'repos/{repo}/releases?per_page=100']))
 releases = [release for page in pages for release in page]
-if any(r['tag_name'] == 'v' + version for r in releases): raise SystemExit('This release version already exists; choose a new version.')
-# Check the largest published build, including prereleases, to prevent downgrades.
+if any(r['tag_name'] == tag_prefix + version for r in releases): raise SystemExit('This release version already exists; choose a new version.')
+# Check the largest published build of this app, including prereleases, to prevent downgrades. Each app's builds
+# are counted separately: Sable's feed files are appcast.xml, Sable Lightweight's are appcast-lightweight.xml.
 for release in releases:
     if release['draft']: continue
     for asset in release['assets']:
-        if asset['name'] != 'appcast.xml': continue
+        if asset['name'] != feed_name: continue
         with urllib.request.urlopen(asset['browser_download_url'], timeout=30) as response:
             feed = ET.fromstring(response.read())
         for item in feed.findall('.//item'):

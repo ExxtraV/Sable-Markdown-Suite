@@ -11,7 +11,7 @@ enum UpdateChannels {
 /// Reads the beta opt-in at every check, so flipping the setting applies to the very next one.
 final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
-        UpdateChannels.allowed(beta: UserDefaults.standard.bool(forKey: UpdateChannels.betaKey))
+        UpdateChannels.allowed(beta: !Edition.isLight && UserDefaults.standard.bool(forKey: UpdateChannels.betaKey))
     }
 }
 
@@ -77,8 +77,10 @@ struct UpdateSettings: View {
                     Text("Every week").tag(7.0)
                 }.disabled(!updater.automaticChecks)
                 Text(lastCheckText).font(.caption).foregroundStyle(.secondary)
-                Toggle("Get beta updates", isOn: $betaUpdates)
-                Text("Beta builds arrive more often and may be rougher than stable releases.").font(.caption).foregroundStyle(.secondary)
+                if !Edition.isLight {   // Sable Lightweight has no beta channel.
+                    Toggle("Get beta updates", isOn: $betaUpdates)
+                    Text("Beta builds arrive more often and may be rougher than stable releases.").font(.caption).foregroundStyle(.secondary)
+                }
                 Text("You choose when to install and restart.").font(.caption).foregroundStyle(.secondary)
             }
             Button("Check for Updates…", action: updater.check).disabled(!updater.canCheck)

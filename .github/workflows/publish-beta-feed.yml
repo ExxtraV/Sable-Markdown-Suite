@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   feed:
-    if: github.event.release.prerelease
+    # Sable Lightweight's releases and its feed release have their own workflow (publish-lightweight-feed.yml).
+    if: github.event.release.prerelease && !startsWith(github.event.release.tag_name, 'lightweight-')
     runs-on: ubuntu-latest
     permissions:
       contents: write

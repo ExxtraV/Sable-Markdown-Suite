@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise Sparkle's signature checks using an ephemeral test key, never a release key."""
-import base64, os, pathlib, plistlib, subprocess, tempfile, zipfile, xml.etree.ElementTree as ET
+import base64, json, os, pathlib, plistlib, subprocess, tempfile, zipfile, xml.etree.ElementTree as ET
 root = pathlib.Path(__file__).resolve().parent.parent
 signer = root / '.build/artifacts/sparkle/Sparkle/bin/sign_update'
 with tempfile.TemporaryDirectory(prefix='quill-update-check-') as folder:
@@ -18,7 +18,8 @@ try key.publicKey.rawRepresentation.base64EncodedString().write(toFile: CommandL
     private.chmod(0o600)
     archive = folder / 'update.zip'
     with zipfile.ZipFile(archive, 'w') as z:
-        z.writestr('Sable Markdown Writer.app/Contents/Info.plist', plistlib.dumps(dict(CFBundleVersion='5', CFBundleShortVersionString='0.5.0', SUPublicEDKey=public.read_text())))
+        z.writestr('Sable Markdown Writer.app/Contents/Info.plist', plistlib.dumps(dict(CFBundleVersion='5', CFBundleShortVersionString='0.5.0', SUPublicEDKey=public.read_text(),
+            CFBundleIdentifier='local.quill.editor', SUFeedURL=json.loads((root / 'UpdateConfig.json').read_text())['feedURL'])))
     signature = subprocess.check_output([str(signer), '--ed-key-file', str(private), '-p', str(archive)], text=True).strip()
     subprocess.run([str(signer), '--ed-key-file', str(private), '--verify', str(archive), signature], check=True, stdout=subprocess.DEVNULL)
     feed = folder / 'appcast.xml'

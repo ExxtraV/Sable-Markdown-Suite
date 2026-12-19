@@ -1,0 +1,60 @@
+name: Prepare Sable Lightweight release
+# Sable Lightweight's own release run. It builds the -DSABLE_LIGHT app, signs its update with Sable's Sparkle key, and
+# creates a draft tagged lightweight-v<version> that never becomes the repository's "latest" release, because
+# "latest" serves Sable's own feed. Publishing the draft fires publish-lightweight-feed.yml, which adds it to
+# Sable Lightweight's feed. Community (ad-hoc signed) builds and the stable channel only.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Sable Lightweight version (for example 1.0.0)'
+        required: true
+      build:
+        description: 'Build number, greater than every published Sable Lightweight build'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: sable-lightweight-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: macos-15
+    environment: release
+    permissions:
+      contents: write
+    env:
+      SABLE_LIGHT: '1'
+      DISTRIBUTION_MODE: community
+      RELEASE_CHANNEL: stable
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_BUILD: ${{ inputs.build }}
+      SIGNING_IDENTITY: '-'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Read public update configuration
+        run: |
+          python3 - <<'PY'
+          import json, os
+          config = json.load(open("UpdateConfig.json"))
+          with open(os.environ["GITHUB_ENV"], "a") as output:
+              output.write("SPARKLE_PUBLIC_KEY=" + config["publicKey"] + "\n")
+          PY
+      - name: Validate release configuration
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: python3 scripts/check-release-config.py
+      - name: Build universal app and test
+        env:
+          UNIVERSAL_BUILD: '1'
+        run: |
+          sh scripts/build-app.sh
+          swift test --disable-sandbox
+      - name: Package and sign update archive
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: sh scripts/prepare-release.sh
+      - name: Create draft release for review
+        run: |
+          gh release create "lightweight-v$RELEASE_VERSION" dist/Sable-Lightweight.dmg dist/Sable-Lightweight.zip dist/appcast-lightweight.xml dist/Sable-Lightweight.html dist/SHA256SUMS --draft --latest=false --target "$GITHUB_SHA" --title "Sable Lightweight $RELEASE_VERSION" --notes-file docs/release-notes-lightweight.md

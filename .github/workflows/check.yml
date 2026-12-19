@@ -26,9 +26,9 @@ jobs:
         run: |
           sh scripts/build-light.sh
           plutil -extract CFBundleIdentifier raw "build/Sable Lightweight.app/Contents/Info.plist" | grep -qx "local.quill.light"
-          if plutil -extract SUFeedURL raw "build/Sable Lightweight.app/Contents/Info.plist" >/dev/null 2>&1; then
-            echo "The lightweight editor must not follow Sable's update feed."; exit 1
-          fi
+          FEED=$(plutil -extract SUFeedURL raw "build/Sable Lightweight.app/Contents/Info.plist")
+          [ "$FEED" = "$(python3 -c 'import json; print(json.load(open("UpdateConfig.json"))["lightweightFeedURL"])')" ] || { echo "Sable Lightweight must use its own update feed."; exit 1; }
+          [ "$FEED" != "$(python3 -c 'import json; print(json.load(open("UpdateConfig.json"))["feedURL"])')" ] || { echo "Sable Lightweight must not follow Sable's update feed."; exit 1; }
       - name: Native editor regression checks
         run: |
           QUILL_CHECK_BUILD=$(swift build -c release --show-bin-path)

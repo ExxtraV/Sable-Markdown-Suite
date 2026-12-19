@@ -193,11 +193,11 @@ Build and open the app (quit any older copy first), choose Help → Open Sample 
 
 ## Lightweight editor build
 
-`sh scripts/build-light.sh` builds **Sable Lightweight.app** (a working name), a plain Markdown editor made from the same code with `-DSABLE_LIGHT`. It opens and edits Markdown files with Sable's editor, themes, focus, reading mode, and export, and leaves out the writing desk, Fiction Projects, cards, scene tags, name highlighting, revisions, project search, the Story Timeline, and Scrivener import.
+`sh scripts/build-light.sh` builds **Sable Lightweight.app**, a plain Markdown editor made from the same code with `-DSABLE_LIGHT`. It opens and edits Markdown files with Sable's editor, themes, focus, reading mode, and export, and leaves out the writing desk, Fiction Projects, cards, scene tags, name highlighting, revisions, project search, the Story Timeline, and Scrivener import.
 
 - `Sources/Quill/Edition.swift` holds `Edition.isLight`. Gate suite features on it in the app's own views (`QuillApp.swift`), and pass a plain flag into views that check scripts compile (`WritingCommands`, `WritingStyleControls`, `SentenceOptions`, `ToolbarCustomizer`), so no check's file list has to grow.
 - `ToolbarLayout.suiteOnly` lists the toolbar tools the lightweight editor skips; `scripts/check-toolbar.swift` covers it.
-- `scripts/package-app.py --light` gives it its own bundle ID (`local.quill.light`), so its settings stay apart from Sable's, and strips the update feed. It has no feed of its own yet, and must never follow Sable's, which would replace it with Sable Markdown Writer. CI builds it and checks both.
+- `scripts/package-app.py --light` gives it its own bundle ID (`local.quill.light`), so its settings stay apart from Sable's, and points it at its own update feed (`lightweightFeedURL` in `UpdateConfig.json`). It must never follow Sable's feed, which would replace it with Sable Markdown Writer: `package-app.py`, `check-appcast.py` and CI all check this. Its releases are described in [docs/UPDATES.md](docs/UPDATES.md#sable-lightweight-releases).
 - A fix to the editor lands in both apps. Check a change in both when it touches anything the lightweight editor keeps.
 
 ## Branch and PR flow
