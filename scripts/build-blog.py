@@ -31,7 +31,7 @@ SITEMAP = ROOT / "website" / "sitemap.xml"
 HOME = ROOT / "website" / "index.html"
 HOME_POSTS = 3
 SITE = "https://sablewriter.app"
-CSS_VERSION = "25"
+CSS_VERSION = "26"
 
 OG_ALT = ("The Sable logo, a sable asleep and curled nose to tail with a pen nib tucked into its body, "
           "beside the words Sable Markdown Writer: A Mac App about Focused Writing.")
@@ -399,7 +399,7 @@ HEADER = """<body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site"><div class="bar">
   <a class="brand" href="/"><img src="/icon-64.png" alt="" width="32" height="32"><span>Sable Markdown Writer</span></a>
-  <div class="bar-end"><nav aria-label="Main"><a href="/guide">Guide</a><a href="/blog" aria-current="page">Blog</a><a href="/#download">Download</a></nav><div class="themes" role="group" aria-label="Site theme"><button type="button" data-set-theme="paper" aria-pressed="false"><i aria-hidden="true"></i>Paper</button><button type="button" data-set-theme="midnight" aria-pressed="false"><i aria-hidden="true"></i>Midnight</button><button type="button" data-set-theme="arcane" aria-pressed="false"><i aria-hidden="true"></i>Arcane</button></div></div>
+  <div class="bar-end"><nav aria-label="Main"><a href="/lightweight">Lightweight</a><a href="/guide">Guide</a><a href="/blog" aria-current="page">Blog</a><a href="/#download">Download</a></nav><div class="themes" role="group" aria-label="Site theme"><button type="button" data-set-theme="paper" aria-pressed="false"><i aria-hidden="true"></i>Paper</button><button type="button" data-set-theme="midnight" aria-pressed="false"><i aria-hidden="true"></i>Midnight</button><button type="button" data-set-theme="arcane" aria-pressed="false"><i aria-hidden="true"></i>Arcane</button></div></div>
 </div></header>
 """
 

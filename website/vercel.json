@@ -1,6 +1,13 @@
 {
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/lightweight/download",
+      "destination": "https://github.com/ExxtraV/Sable-Markdown-Suite/releases?q=lightweight&expanded=true",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
