@@ -43,13 +43,14 @@ PYNOTES
 set -- --ed-key-file - --maximum-deltas 0 --release-notes-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/"
 if [ "$CHANNEL" = beta ]; then set -- "$@" --channel beta; fi
 printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SCRATCH/artifacts/sparkle/Sparkle/bin/generate_appcast" "$@" dist
-python3 scripts/check-appcast.py dist/appcast.xml "dist/$FILE.zip" "$CHANNEL"
+# generate_appcast names the feed after the app's own SUFeedURL, so Sable Lightweight's comes out as $FEED already.
+python3 scripts/check-appcast.py "dist/$FEED" "dist/$FILE.zip" "$CHANNEL"
 # A stable release becomes "latest", so its appcast is the live feed: carry the previous stable items forward and
 # drop superseded betas. A beta keeps its one-item appcast; publish-beta-feed.yml merges it into the live feed
 # after you publish the prerelease, so nothing reaches opted-in users before you have reviewed the draft.
 # Sable Lightweight works the same way, except publish-lightweight-feed.yml always does the merge, after you publish.
 if [ "${SABLE_LIGHT:-0}" = 1 ]; then
-    mv dist/appcast.xml "dist/$FEED"
+    [ -s "dist/$FEED" ] || { echo "Expected dist/$FEED." >&2; exit 1; }
 elif [ "$CHANNEL" = stable ] && [ -s "${LIVE_APPCAST:-/nonexistent}" ]; then
     python3 scripts/merge-appcast.py "$LIVE_APPCAST" dist/appcast.xml "$RUNNER_TEMP/merged-appcast.xml"
     cp "$RUNNER_TEMP/merged-appcast.xml" dist/appcast.xml
