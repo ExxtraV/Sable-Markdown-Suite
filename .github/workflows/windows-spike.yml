@@ -1,0 +1,58 @@
+name: Windows experiment
+# Spike for a possible Windows edition (docs/windows-spike.md). Separate from "Build and check" so its results never
+# gate a Mac change. It builds QuillCore with Swift for Windows and runs its tests, then reports how much of the app's
+# platform-neutral logic also compiles there.
+on:
+  pull_request:
+    paths:
+      - Package.swift
+      - Sources/**
+      - Tests/**
+      - .github/workflows/windows-spike.yml
+  push:
+    branches: [main]
+    paths:
+      - Package.swift
+      - Sources/**
+      - Tests/**
+      - .github/workflows/windows-spike.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  windows-core:
+    runs-on: windows-latest
+    steps:
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Swift version
+        run: swift --version
+      - name: Build QuillCore
+        run: swift build
+      - name: Run QuillCore tests
+        run: swift test
+      # Logic that lives in the Mac app target but imports only Foundation. Informational for now: a failure here is a
+      # finding for the spike (it lists what would need a Windows replacement), not a broken build.
+      - name: Type-check the app's platform-neutral logic
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $bin = (swift build --show-bin-path).Trim()
+          $files = @('BugReport','DefaultAppStatus','DeskQuieting','Edition','ExportLayout','FictionProject',
+            'MarkdownFileTypes','ProjectSearch','RecentFiles','Revisions','SafeFile','SampleProject','ScrivenerImport',
+            'StoryTimeline','WritingGoal','WritingHistory','ZoomSteps') | ForEach-Object { "Sources/Quill/$_.swift" }
+          $out = & swiftc -typecheck -module-name Quill -I "$bin\Modules" @files 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Output $out
+          $failing = [regex]::Matches($out, '(\w+)\.swift:\d+:\d+: error') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $summary = @("## App logic on Windows", "", "$($files.Count) files type-checked together.")
+          if ($code -eq 0) { $summary += "All of them compile on Windows." }
+          else { $summary += "Files with errors: $($failing -join ', ')" }
+          $summary -join "`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          exit $code

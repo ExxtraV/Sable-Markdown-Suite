@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(NaturalLanguage)
 import NaturalLanguage
+#endif
 
 public enum WordClass: Int, CaseIterable, Sendable {
     case noun = 1, verb = 2, adjective = 4, adverb = 8, pronoun = 16
@@ -25,6 +27,7 @@ public enum SentenceStructure {
     /// tagger still reads the whole text, so a sentence is tagged the same however much of it is being restyled.
     public static func words(in text: String, enabled: Int, range: NSRange, spans: [MarkdownSpan]) -> [TaggedWord] {
         guard enabled != 0, range.length > 0, let bounds = Range(range, in: text) else { return [] }
+        #if canImport(NaturalLanguage)
         let tagger = NLTagger(tagSchemes: [.lexicalClass])
         tagger.string = text
         let excluded = merged(spans.flatMap { span -> [NSRange] in
@@ -42,6 +45,11 @@ public enum SentenceStructure {
             return true
         }
         return result
+        #else
+        // No part-of-speech tagger outside Apple platforms yet (the Windows experiment), so no words are colored.
+        _ = (bounds, spans)
+        return []
+        #endif
     }
 
     /// The ranges' union as sorted, disjoint ranges, so a word can be checked against them by binary search.
