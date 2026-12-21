@@ -9,12 +9,13 @@ var windowsTargets: [Target] = [
     .testTarget(name: "QuillCoreTests", dependencies: ["QuillCore"])
 ]
 // The app's Foundation-only logic, built only when the experiment asks for it, so QuillCore's build and tests stay
-// independent of whether this compiles yet.
+// independent of whether this compiles yet. ScrivenerImport is left out: it needs ScrivenerReader, which reads RTF with
+// AppKit.
 if Context.environment["SABLE_WINDOWS_LOGIC"] != nil {
     windowsTargets.append(.target(name: "QuillLogic", dependencies: ["QuillCore"], path: "Sources/Quill", sources: [
         "BugReport.swift", "DefaultAppStatus.swift", "DeskQuieting.swift", "Edition.swift", "ExportLayout.swift",
         "FictionProject.swift", "MarkdownFileTypes.swift", "ProjectSearch.swift", "RecentFiles.swift", "Revisions.swift",
-        "SafeFile.swift", "SampleProject.swift", "ScrivenerImport.swift", "StoryTimeline.swift", "WritingGoal.swift",
+        "SafeFile.swift", "SampleProject.swift", "StoryTimeline.swift", "WritingGoal.swift",
         "WritingHistory.swift", "ZoomSteps.swift"
     ]))
 }

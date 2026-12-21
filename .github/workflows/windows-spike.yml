@@ -45,11 +45,12 @@ jobs:
         env:
           SABLE_WINDOWS_LOGIC: "1"
         run: |
-          $out = & swift build --target QuillLogic 2>&1 | Out-String
+          # A release build compiles the module as a whole, so one bad file doesn't hide the errors in the others.
+          $out = & swift build -c release --target QuillLogic 2>&1 | Out-String
           $code = $LASTEXITCODE
           Write-Output $out
           $failing = [regex]::Matches($out, '(\w+)\.swift:\d+:\d+: (?:\x1b\[[0-9;]*m)*error') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
-          $summary = @("## App logic on Windows", "", "17 Foundation-only files from the app target, built as QuillLogic.")
+          $summary = @("## App logic on Windows", "", "16 Foundation-only files from the app target, built as QuillLogic.")
           if ($code -eq 0) { $summary += "All of them compile on Windows." }
           else { $summary += "Files with errors: $($failing -join ', ')" }
           $summary -join "`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
