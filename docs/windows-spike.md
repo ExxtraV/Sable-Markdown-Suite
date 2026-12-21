@@ -11,7 +11,7 @@ The "Windows experiment" workflow (`.github/workflows/windows-spike.yml`) runs o
 official Swift for Windows toolchain. It is separate from "Build and check", so it never blocks a Mac change.
 
 1. Builds QuillCore and runs its tests. QuillCore is Foundation only, so this is expected to pass.
-2. Type-checks the logic that lives in the Mac app target but imports only Foundation: fiction projects, revisions
+2. Builds (as a `QuillLogic` target, only when `SABLE_WINDOWS_LOGIC` is set) the logic that lives in the Mac app target but imports only Foundation: fiction projects, revisions
    and snapshots, safe file writing, project search, Scrivener import, writing goals and history, and the rest of the
    list in the workflow. This step is informational. Its job summary names the files that don't compile on Windows,
    which is the list of things a Windows edition would have to replace.
