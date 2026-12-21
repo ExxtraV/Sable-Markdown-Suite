@@ -18,7 +18,9 @@ import QuillCore
 //
 // QUILL_FUZZ_SEED overrides the seed, QUILL_FUZZ_EDITS the number of edits per configuration (for long local soak runs),
 // QUILL_FUZZ_SABOTAGE=1 corrupts one attribute on purpose to prove the comparison notices, and QUILL_FUZZ_SABOTAGE=cache
-// drops one kept span before a setting change to prove a stale cache is noticed too.
+// drops one kept span before a setting change to prove a stale cache is noticed too. QUILL_FUZZ_ONLY runs only the named
+// configurations (comma-separated, such as "defaults" or "everything on,gradient focus"), so CI can run them side by side;
+// left unset, every configuration runs.
 
 @main enum IncrementalStylingChecks {
     @MainActor static func main() {
@@ -40,13 +42,26 @@ import QuillCore
 
         let overrides = [seed.map { "QUILL_FUZZ_SEED=\($0)" }, edits.map { "QUILL_FUZZ_EDITS=\($0)" }].compactMap { $0 }
         let reproduce = overrides.isEmpty ? "the check as is (default seeds)" : overrides.joined(separator: " ")
+        let configurations = ["defaults", "everything on", "gradient focus"]
+        let only = environment["QUILL_FUZZ_ONLY"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
+        if let only, only.isEmpty || !only.isSubset(of: configurations) {
+            print("QUILL_FUZZ_ONLY must name configurations from: \(configurations.joined(separator: ", ")).")
+            exit(1)
+        }
+        let wanted = { (name: String) in only?.contains(name) ?? true }
         var results: [String] = []
-        results.append(Fuzz(name: "defaults", settings: defaults, words: 600, seed: seed ?? 0xA11CE,
-                            edits: edits ?? 2_000, gradientEvery: 0, sabotage: sabotage, reproduce: reproduce).run())
-        results.append(Fuzz(name: "everything on", settings: everything, words: 400, seed: seed.map { $0 &+ 1 } ?? 0xB0B,
-                            edits: edits.map { max(1, $0 / 3) } ?? 600, gradientEvery: 0, sabotage: .none, reproduce: reproduce).run())
-        results.append(Fuzz(name: "gradient focus", settings: gradient, words: 600, seed: seed.map { $0 &+ 2 } ?? 0xC0FFEE,
-                            edits: edits.map { max(1, $0 / 10) } ?? 300, gradientEvery: 10, sabotage: .none, reproduce: reproduce).run())
+        if wanted("defaults") {
+            results.append(Fuzz(name: "defaults", settings: defaults, words: 600, seed: seed ?? 0xA11CE,
+                                edits: edits ?? 2_000, gradientEvery: 0, sabotage: sabotage, reproduce: reproduce).run())
+        }
+        if wanted("everything on") {
+            results.append(Fuzz(name: "everything on", settings: everything, words: 400, seed: seed.map { $0 &+ 1 } ?? 0xB0B,
+                                edits: edits.map { max(1, $0 / 3) } ?? 600, gradientEvery: 0, sabotage: .none, reproduce: reproduce).run())
+        }
+        if wanted("gradient focus") {
+            results.append(Fuzz(name: "gradient focus", settings: gradient, words: 600, seed: seed.map { $0 &+ 2 } ?? 0xC0FFEE,
+                                edits: edits.map { max(1, $0 / 10) } ?? 300, gradientEvery: 10, sabotage: .none, reproduce: reproduce).run())
+        }
         let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
         print("Passed: incremental styling matches a full restyle after every random edit (\(results.joined(separator: "; "))) in \(seconds)s.")
     }
