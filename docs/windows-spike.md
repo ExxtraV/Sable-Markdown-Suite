@@ -26,6 +26,9 @@ words for now.
 
 ## Known gaps
 
+- Inline Markdown in the reading view and export (`MarkdownDocument.runs`) uses `AttributedString(markdown:)`,
+  Apple's own parser, which Foundation on Windows doesn't have. On Windows those runs stay plain text for now; a
+  Windows edition needs its own inline parser.
 - `SafeFile` reads and writes through `NSFileCoordinator`, which Foundation on Windows doesn't provide. A Windows
   edition needs its own safe-write path with the same guarantees (write to a temporary file, then replace).
 - The editor, every view, the ambient themes, PDF export and updates are Mac only. Windows would use WinUI for the
