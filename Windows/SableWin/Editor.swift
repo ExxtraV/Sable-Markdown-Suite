@@ -29,6 +29,8 @@ final class Editor {
     nonisolated(unsafe) static var fadesGradually = true
     /// The lines near that paragraph and their colors. Every other line outside it has faded as far as text does.
     private var tints: [(range: NSRange, color: UInt32)] = []
+    /// Where the fade was measured from and what came of it, for the self-test.
+    var fadeReport: String { "focus \(focus), " + tints.map { "\($0.range.location)+\($0.range.length):\(String($0.color & 255, radix: 16)) y\(sable_line_y(Int32($0.range.location)))" }.joined(separator: " ") }
     /// Set by an edit. The window only knows its new lines once the edit is over, so `edited` does the fading.
     private var fadeIsStale = false
     /// Where the text last changed, until the lists there have been counted again.

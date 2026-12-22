@@ -97,7 +97,16 @@ final class SelfTest {
             guard step % 20 == 0 else { continue }
             let shown = (0..<Int(sable_text_length())).map(format(at:))
             app.editor.restyleAll()
-            for (index, look) in shown.enumerated() where !Editor.same(look, format(at: index)) { mismatches += 1 }
+            let fresh = (0..<shown.count).map(format(at:))
+            let wrong = shown.indices.filter { !Editor.same(shown[$0], fresh[$0]) }
+            mismatches += wrong.count
+            if let first = wrong.first, let last = wrong.last {
+                func brief(_ looks: [SableFormat], _ index: Int) -> String { "\(String(looks[index].color, radix: 16)) \(looks[index].size)" }
+                note("  step \(step): \(wrong.count) of \(shown.count) differ, from \(first) (\(brief(shown, first)), fresh \(brief(fresh, first))) to \(last) (\(brief(shown, last)), fresh \(brief(fresh, last)))")
+                let before = app.editor.fadeReport
+                app.editor.fade()
+                note("  \(before)\n  again: \(app.editor.fadeReport)")
+            }
         }
         check(mismatches == 0, "300 random edits\(app.editor.focusing ? " with paragraph focus" : "") look the same as a fresh styling (\(mismatches) characters differ)")
         check(app.editor.regionPasses > regions, "most edits restyle only nearby lines (\(app.editor.regionPasses - regions) of 300)")
