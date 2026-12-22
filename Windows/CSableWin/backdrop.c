@@ -34,7 +34,11 @@ static RECT strip;
 static HWND in_strip[4];
 static int in_strip_count;
 
+static int always_animate;
+void sable_always_animate(void) { always_animate = 1; }
+
 int animations_allowed(void) {
+    if (always_animate) return 1;
     BOOL on = TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
     return on != FALSE;

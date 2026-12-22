@@ -356,8 +356,8 @@ final class SelfTest {
         load("")
         check(sable_page_is_clear() == 1, "the page lets what's behind it show")
         app.change { $0.theme = "graphite" }
-        let middle = channel(sable_screen_color(50, 50)), side = channel(sable_screen_color(1, 50)), foot = channel(sable_screen_color(50, 99))
-        check(abs(middle - channel(Editor.paper)) <= 3 && side < middle - 15 && foot < middle - 15, "a dark page darkens toward its edges (\(middle) in the middle, \(side) at the side, \(foot) at the foot)")
+        let middle = channel(sable_screen_color(50, 50)), side = channel(sable_screen_color(1, 50)), top = channel(sable_screen_color(30, 1))
+        check(abs(middle - channel(Editor.paper)) <= 3 && side < middle - 15 && top < middle - 15, "a dark page darkens toward its edges (\(middle) in the middle, \(side) at the side, \(top) at the top)")
         app.change { $0.edges = false }
         check(abs(channel(sable_screen_color(1, 50)) - middle) <= 3, "unless that's turned off")
         app.change { $0 = Settings(); $0.theme = "parchment" }
@@ -365,10 +365,11 @@ final class SelfTest {
         load("One two three")
         sable_select(0, 0)
         app.change { $0 = Settings() }
+        // Under the text and past its end, where there is only paper.
         let through = sable_click(13)
         var start: Int32 = 0, end: Int32 = 0
         sable_get_selection(&start, &end)
-        check(start == 13, "a click on the empty page reaches the text (\(through == 1 ? "through the backdrop" : "directly"))")
+        check(start == 13, "a click on the empty page reaches the text (\["directly", "through the backdrop", "but something covers the window"][Int(through)])")
         for theme in ["arcane", "starfall", "cosmic", "graphite"] {
             app.change { $0.theme = theme }
             let busy = sable_busy_milliseconds()
@@ -553,6 +554,10 @@ final class SelfTest {
             for unit in String(repeating: "Quick *brown* foxes. ", count: 10).utf16 { times.append(milliseconds { sable_type(unit) }) }
             times.sort()
             func at(_ part: Double) -> String { String(format: "%.1f", times[min(times.count - 1, Int(Double(times.count) * part))]) }
+            app.editor.focusing = true
+            let focused = String("More *brown* foxes. ").utf16.map { unit in milliseconds { sable_type(unit) } }.sorted()
+            app.editor.focusing = false
+            note("speed \(words) words with paragraph focus: each keystroke \(String(format: "%.1f", focused[focused.count / 2])) ms typical, \(String(format: "%.1f", focused.last!)) ms worst")
             note("speed \(words) words: opens in \(Int(opening)) ms; each keystroke \(at(0.5)) ms typical, \(at(0.95)) ms at the 95th percentile, \(at(1)) ms worst")
         }
     }

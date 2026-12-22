@@ -1204,13 +1204,13 @@ int32_t sable_click(int32_t position) {
     HWND under = WindowFromPoint(place);
     WCHAR name[32] = L"";
     GetClassNameW(under, name, 32);
-    int through = !lstrcmpW(name, L"SableBackdrop");
-    if (!through) under = edit;
+    int found = under == edit ? 0 : lstrcmpW(name, L"SableBackdrop") ? 2 : 1;
+    if (found == 2) under = edit;
     ScreenToClient(under, &place);
     LPARAM at = MAKELPARAM(place.x, place.y);
     SendMessageW(under, WM_LBUTTONDOWN, MK_LBUTTON, at);
     SendMessageW(GetCapture() ? edit : under, WM_LBUTTONUP, 0, at);
-    return through;
+    return found;
 }
 
 int32_t sable_scroll_to(int32_t y) {

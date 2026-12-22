@@ -196,6 +196,8 @@ int32_t sable_bar_shown(void);
 /// How far in the toolbar has glided, in percent.
 int32_t sable_bar_glide(void);
 void sable_focus_bar(void);
+/// Animates whatever Windows is set to: the machines that run the checks have animations turned off.
+void sable_always_animate(void);
 /// Lets the window go about its business for a while.
 void sable_wait(int32_t milliseconds);
 /// How long this program has kept the processor busy so far.
@@ -215,7 +217,8 @@ int32_t sable_page_height(void);
 /// Scroll, and give back where the page ended up.
 int32_t sable_scroll_to(int32_t y);
 int32_t sable_scroll_bottom(void);
-/// Clicks wherever Windows says that place on the screen belongs. Nonzero when it reached the page through what's behind it.
+/// Clicks whichever part of the window Windows says is there: 0 for the page, 1 for what's behind it, or 2 for neither, in
+/// which case the page is clicked anyway.
 int32_t sable_click(int32_t position);
 void sable_read_format(int32_t position, SableFormat *format);
 #endif

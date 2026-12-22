@@ -11,6 +11,7 @@ let showingSample = arguments.count > 1 && arguments[1] == "--sample"
 
 if !testing && !showingSample { Settings.path = Settings.usualPath }
 app.settings = Settings.load()
+if testing || showingSample { sable_always_animate() }
 
 var callbacks = SableCallbacks(
     changed: { app.changed() },

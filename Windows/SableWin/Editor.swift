@@ -29,7 +29,6 @@ final class Editor {
     nonisolated(unsafe) static var fadesGradually = true
     /// The lines near that paragraph and their colors. Every other line outside it has faded as far as text does.
     private var tints: [(range: NSRange, color: UInt32)] = []
-    private var tintsLost = false
     /// Where the text last changed, until the lists there have been counted again.
     private var uncounted: NSRange?
     private var counting = false, stepping = false
@@ -94,7 +93,6 @@ final class Editor {
         previous = text as NSString
         regionPasses += 1
         let was = moved(focus, from: prefix, to: oldLength - suffix, by: now.count - oldLength)
-        let stays = focus.location <= prefix && NSMaxRange(focus) >= oldLength - suffix
         tints = tints.map { (moved($0.range, from: prefix, to: oldLength - suffix, by: now.count - oldLength), $0.color) }
         focus = focusRange()
         // Typing a letter beside the same letter reads the same whichever of the two is new, so every place the edit could
@@ -108,8 +106,7 @@ final class Editor {
         }
         paint(range, spans: spans(in: range), after: Edit(old: old, inserted: NSRange(location: first, length: prefix + added - first)))
         if focusing, focus != was { repaint(was); repaint(focus) }
-        // Distances are measured from the paragraph's edges, so typing inside it leaves the rest as it was.
-        if focus != was || !stays || tintsLost { fade() }
+        fade()
         return true
     }
 
@@ -200,7 +197,7 @@ final class Editor {
         }
         let old = colors(tints), new = colors(wanted)
         tints = wanted
-        tintsLost = false
+        if let painted, wanted.contains(where: { NSIntersectionRange($0.range, painted.range).length > 0 }) { self.painted = nil }
         guard old != new else { return }
         sable_begin_styling()
         var index = 0
@@ -212,7 +209,6 @@ final class Editor {
             index = next
         }
         sable_end_styling()
-        if let painted, wanted.contains(where: { NSIntersectionRange($0.range, painted.range).length > 0 }) { self.painted = nil }
     }
 
     /// The paragraph holding the cursor. QuillCore gets only the text between the nearest empty lines, which is all it
@@ -371,8 +367,7 @@ final class Editor {
         }
         sable_end_styling()
         painted = (range, looks)
-        let kept = tints.filter { NSIntersectionRange($0.range, range).length == 0 }
-        if kept.count < tints.count { (tints, tintsLost) = (kept, true) }
+        tints = range.length == units.count ? [] : tints.filter { NSIntersectionRange($0.range, range).length == 0 }
     }
 
     static func same(_ a: SableFormat, _ b: SableFormat) -> Bool {
