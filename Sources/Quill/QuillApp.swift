@@ -828,7 +828,7 @@ struct WritingView: View {
             errorMessage = "The folder “\(to.deletingLastPathComponent().lastPathComponent)” isn’t there any more. Use Save As… to choose where the file goes."
             return
         }
-        do { try SafeFile.move(from: from, to: to) }
+        do { try FolderMove.coordinatedMove(from: from, to: to) }
         catch { errorMessage = "Could not put “\(to.lastPathComponent)” back: \(error.localizedDescription) Use Save As… to keep it somewhere else." }
     }
 

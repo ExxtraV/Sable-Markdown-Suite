@@ -188,8 +188,37 @@ enum FolderMove {
         return plan
     }
 
-    /// Coordinated so an open document is told its file moved and follows it.
+    /// Coordinated so whoever has the file open is told it moved and follows it. Sable's own documents answer that on
+    /// the main thread, so a move made there would wait for them forever: they are moved along with the file instead.
     static func coordinatedMove(from: URL, to: URL) throws {
+        guard Thread.isMainThread else { return try coordinate(from: from, to: to) }
+        try MainActor.assumeIsolated { try moveWithOpenDocuments(from: from, to: to) }
+    }
+
+    /// Takes the open documents at `from` (or inside it) out of macOS's file tracking for the length of the move, then
+    /// points them at the new place and puts them back. A failed move leaves them as they were. Unsaved words stay in
+    /// the document, and its next save goes to the new place.
+    @MainActor private static func moveWithOpenDocuments(from: URL, to: URL) throws {
+        let open = NSFileCoordinator.filePresenters.compactMap { $0 as? NSDocument }.filter { document in
+            document.fileURL.map { isInside($0, of: from) } ?? false
+        }
+        for document in open { NSFileCoordinator.removeFilePresenter(document) }
+        defer {
+            for document in open {
+                // Setting `fileURL` may have registered the document already; once is enough.
+                NSFileCoordinator.removeFilePresenter(document)
+                NSFileCoordinator.addFilePresenter(document)
+            }
+        }
+        try coordinate(from: from, to: to)
+        for document in open {
+            guard let old = document.fileURL else { continue }
+            document.fileURL = rewrite(old, moves: [(from, to)])
+            for controller in document.windowControllers { controller.synchronizeWindowTitleWithDocumentName() }
+        }
+    }
+
+    private static func coordinate(from: URL, to: URL) throws {
         var coordinationError: NSError?
         var moveError: Error?
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: from, options: .forMoving,
