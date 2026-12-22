@@ -22,9 +22,15 @@ final class App {
     func showSample(as scene: String) {
         show(sampleText)
         switch scene {
-        case "look", "writing", "toolbar":
+        case "theme", "typeface", "writing", "toolbar":
             change { $0.tools = Tool.writers; $0.toolbarHides = false }
-            settingsWindow.show(scene == "look" ? .look : scene == "writing" ? .writing : .toolbar, settings)
+            settingsWindow.show(SettingsWindow.Tab.allCases.first { $0.title.lowercased() == scene }!, settings)
+        case "arcane", "starfall", "cosmic":
+            change { $0.theme = scene; $0.edgeStrength = scene == "arcane" ? 160 : 65 }
+        case "focus":
+            change { $0.focus = true }
+            let place = Int32((sampleText as NSString).range(of: "bookkeeper").location)
+            sable_select(place, place)
         case "light":
             change { $0.theme = "parchment"; $0.tools = Tool.all.map(\.id); $0.toolbarHides = false }
         case "reading":
@@ -142,7 +148,9 @@ final class App {
         Editor.bodySize = Float(settings.size)
         Editor.lineSpacing = Float(settings.spacing) / 100
         Editor.dimsMarkers = settings.dimMarkers
+        Editor.fadesGradually = settings.fadeGradually
         withLook { look in var look = look; sable_set_look(&look) }
+        Backdrop.show(settings)
         if editor.focusing != settings.focus { editor.focusing = settings.focus } else { editor.restyleAll() }
         if reading { reader.refresh(editor.editorText) }
         Tool.show(settings)

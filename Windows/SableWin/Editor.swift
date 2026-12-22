@@ -25,6 +25,16 @@ final class Editor {
     /// Dims everything but the paragraph being written.
     var focusing = false { didSet { if focusing != oldValue { restyleAll() } } }
     private var focus = NSRange(location: 0, length: 0)
+    /// Whether the text around that paragraph fades the farther away it is, or dims evenly.
+    nonisolated(unsafe) static var fadesGradually = true
+    /// The lines near that paragraph and their colors. Every other line outside it has faded as far as text does.
+    private var tints: [(range: NSRange, color: UInt32)] = []
+    private var tintsLost = false
+    /// Where the text last changed, until the lists there have been counted again.
+    private var uncounted: NSRange?
+    private var counting = false, stepping = false
+    /// The text just before a list was counted again and just after, so undo and redo pass through both at once.
+    private var countedFrom: [Int: Int] = [:], countedTo: [Int: Int] = [:]
     /// The looks last given to some lines, so the next keystroke there changes only what differs.
     private var painted: (range: NSRange, looks: [SableFormat])?
     private(set) var fullPasses = 0
@@ -44,11 +54,13 @@ final class Editor {
         // The control refuses new text while it's read-only, as it is after showing a file that can't be saved.
         sable_set_read_only(0)
         withUTF16(text) { sable_set_text($0, $1) }
+        (countedFrom, countedTo) = ([:], [:])
         restyleAll()
     }
 
     func restyleAll() {
         units = Self.read()
+        uncounted = nil
         if units.isEmpty { var plain = Self.plain; sable_set_base(&plain) }
         let text = Self.markdown(units[...])
         styleEverything(text)
@@ -70,6 +82,7 @@ final class Editor {
         guard prefix < max(units.count, now.count) else { return false }
         let before = units, oldLength = units.count
         units = now
+        if !counting, !stepping { uncounted = NSRange(location: prefix, length: now.count - suffix - prefix) }
         let text = Self.markdown(now[...])
         var edit = EditTracker()
         edit.record(editedRange: NSRange(location: prefix, length: now.count - suffix - prefix), length: now.count)
@@ -81,6 +94,8 @@ final class Editor {
         previous = text as NSString
         regionPasses += 1
         let was = moved(focus, from: prefix, to: oldLength - suffix, by: now.count - oldLength)
+        let stays = focus.location <= prefix && NSMaxRange(focus) >= oldLength - suffix
+        tints = tints.map { (moved($0.range, from: prefix, to: oldLength - suffix, by: now.count - oldLength), $0.color) }
         focus = focusRange()
         // Typing a letter beside the same letter reads the same whichever of the two is new, so every place the edit could
         // have happened counts as new.
@@ -93,6 +108,8 @@ final class Editor {
         }
         paint(range, spans: spans(in: range), after: Edit(old: old, inserted: NSRange(location: first, length: prefix + added - first)))
         if focusing, focus != was { repaint(was); repaint(focus) }
+        // Distances are measured from the paragraph's edges, so typing inside it leaves the rest as it was.
+        if focus != was || !stays || tintsLost { fade() }
         return true
     }
 
@@ -104,6 +121,7 @@ final class Editor {
         focus = focusRange()
         let whole = NSRange(location: 0, length: units.count)
         paint(whole, spans: MarkdownSyntax.spans(in: text, range: whole, blocks: blocks))
+        fade()
     }
 
     /// QuillCore counts lines by "\n". One character replaces one, so every position stays the same.
@@ -135,6 +153,66 @@ final class Editor {
         guard focus != old else { return }
         repaint(old)
         repaint(focus)
+        fade()
+    }
+
+    /// Colors the lines around the paragraph being written by how far they are from it, on the Mac editor's curve. Past
+    /// twenty lines or so they are all alike, so this costs the same in a short story and a whole novel, and scrolling
+    /// costs nothing.
+    func fade() {
+        guard focusing, Self.fadesGradually, NSMaxRange(focus) <= units.count else { return }
+        let theme = Self.theme, levels = ThemePalette.dimLevels(dark: theme.dark, increasedContrast: false)
+        let reach = Double(sable_pixels(Self.bodySize * 20))
+        func color(_ distance: Int32) -> UInt32 {
+            let part = min(1, max(0, Double(distance) / reach))
+            let alpha = levels.focusNear + (levels.focusFloor - levels.focusNear) * (part * part * (3 - 2 * part))
+            return Self.color(theme.inkColor.over(theme.paperColor, alpha: alpha))
+        }
+        var wanted: [(range: NSRange, color: UInt32)] = []
+        var line = Int32(focus.location)
+        let top = sable_line_y(line)
+        var bottom = top
+        while line > 0, Double(top - bottom) < reach {
+            let start = sable_line_start(line - 1)
+            guard start < line else { break }
+            wanted.append((NSRange(location: Int(start), length: Int(line - start)), color(top - bottom)))
+            line = start
+            bottom = sable_line_y(line)
+        }
+        line = Int32(NSMaxRange(focus))
+        let end = Int32(units.count), under = sable_line_y(line)
+        while line < end {
+            let distance = sable_line_y(line) - under
+            guard Double(distance) < reach else { break }
+            let next = sable_next_line(line)
+            guard next > line else { break }
+            wanted.append((NSRange(location: Int(line), length: Int(next - line)), color(distance)))
+            line = next
+        }
+
+        let all = tints + wanted
+        let first = all.map(\.range.location).min() ?? 0, last = min(units.count, all.map { NSMaxRange($0.range) }.max() ?? 0)
+        guard first < last else { return }
+        func colors(_ tints: [(range: NSRange, color: UInt32)]) -> [UInt32] {
+            var colors = [UInt32](repeating: Self.colors.farthest, count: last - first)
+            for tint in tints { for index in tint.range.location..<min(last, NSMaxRange(tint.range)) { colors[index - first] = tint.color } }
+            return colors
+        }
+        let old = colors(tints), new = colors(wanted)
+        tints = wanted
+        tintsLost = false
+        guard old != new else { return }
+        sable_begin_styling()
+        var index = 0
+        while index < new.count {
+            guard old[index] != new[index], !NSLocationInRange(first + index, focus) else { index += 1; continue }
+            var next = index + 1
+            while next < new.count, new[next] == new[index], old[next] != new[next], !NSLocationInRange(first + next, focus) { next += 1 }
+            sable_tint(Int32(first + index), Int32(first + next), new[index])
+            index = next
+        }
+        sable_end_styling()
+        if let painted, wanted.contains(where: { NSIntersectionRange($0.range, painted.range).length > 0 }) { self.painted = nil }
     }
 
     /// The paragraph holding the cursor. QuillCore gets only the text between the nearest empty lines, which is all it
@@ -184,6 +262,8 @@ final class Editor {
         let paper, ink, marker, muted, shade, link: UInt32
         /// Each of those as it looks outside the paragraph being written.
         let faded: [UInt32: UInt32]
+        /// Text far from that paragraph, when it fades gradually.
+        let farthest: UInt32
 
         init(_ theme: ThemeSpec) {
             let levels = ThemePalette.dimLevels(dark: theme.dark, increasedContrast: false)
@@ -194,6 +274,7 @@ final class Editor {
             marker = Editor.color(blend(levels.marker))
             muted = Editor.color(blend(levels.muted))
             shade = Editor.color(blend(0.1))
+            farthest = Editor.color(blend(levels.focusFloor))
             link = Editor.color(linkColor)
             faded = Dictionary([theme.inkColor, blend(levels.marker), blend(levels.muted), linkColor].map {
                 (Editor.color($0), Editor.color($0.over(theme.paperColor, alpha: levels.focusEven)))
@@ -244,7 +325,7 @@ final class Editor {
 
         if focusing {
             for index in looks.indices where !NSLocationInRange(range.location + index, focus) {
-                looks[index].color = colors.faded[looks[index].color] ?? looks[index].color
+                looks[index].color = Self.fadesGradually ? colors.farthest : colors.faded[looks[index].color] ?? looks[index].color
             }
         }
 
@@ -290,6 +371,8 @@ final class Editor {
         }
         sable_end_styling()
         painted = (range, looks)
+        let kept = tints.filter { NSIntersectionRange($0.range, range).length == 0 }
+        if kept.count < tints.count { (tints, tintsLost) = (kept, true) }
     }
 
     static func same(_ a: SableFormat, _ b: SableFormat) -> Bool {
@@ -314,6 +397,60 @@ final class Editor {
         }
         sable_select(Int32(first + edit.selection.location), Int32(first + NSMaxRange(edit.selection)))
         return true
+    }
+
+    // MARK: Counting lists
+
+    /// Puts the numbers of a list back in order once an edit is finished, as the Mac editor does.
+    func edited() {
+        guard let range = uncounted else { return }
+        uncounted = nil
+        guard NSMaxRange(range) <= units.count else { return }
+        // First with just the lines nearby, which is nearly always enough to see that there is nothing to count.
+        func start(of position: Int) -> Int {
+            var start = position
+            while start > 0, units[start - 1] != 13 { start -= 1 }
+            return start
+        }
+        func end(of position: Int) -> Int {
+            var end = position
+            while end < units.count, units[end] != 13 { end += 1 }
+            return min(units.count, end + 1)
+        }
+        func mayBeListed(_ start: Int) -> Bool {
+            guard start < units.count else { return true }
+            let first = units[start]
+            return first == 13 || first == 32 || first == 9 || (48...57).contains(first) || first == 42 || first == 43 || first == 45
+        }
+        var first = start(of: range.location), last = end(of: NSMaxRange(range))
+        while first > 0, mayBeListed(start(of: first - 1)) { first = start(of: first - 1) }
+        while last < units.count, mayBeListed(last) { last = end(of: last) }
+        // The line break before them keeps them from looking like the start of the file, where front matter goes.
+        let near = NSRange(location: range.location - first + 1, length: range.length)
+        guard MarkdownEditing.renumber(in: "\n" + Self.markdown(units[first..<last]), around: near, selection: near) != nil else { return }
+        var from: Int32 = 0, to: Int32 = 0
+        sable_get_selection(&from, &to)
+        guard let edit = MarkdownEditing.renumber(in: previous as String, around: range, selection: NSRange(location: Int(from), length: Int(to - from))) else { return }
+        let before = units.hashValue
+        counting = true
+        sable_end_undo_step()
+        replace(edit.range.location, NSMaxRange(edit.range), with: Array(edit.replacement.replacingOccurrences(of: "\n", with: "\r").utf16),
+                select: edit.selection.location, edit.selection.length)
+        sable_end_undo_step()
+        counting = false
+        let after = units.hashValue
+        countedTo[before] = after
+        countedFrom[after] = before
+    }
+
+    /// Undo or redo. A list that counted itself again after an edit goes back together with that edit.
+    func step(redo: Bool) {
+        stepping = true
+        defer { stepping = false }
+        let start = countedFrom.isEmpty ? 0 : units.hashValue
+        sable_history(redo ? 1 : 0)
+        guard !countedFrom.isEmpty else { return }
+        if redo ? countedTo[units.hashValue] != nil : countedFrom[start] == units.hashValue { sable_history(redo ? 1 : 0) }
     }
 
     // MARK: Bold and italic
@@ -365,6 +502,7 @@ final class Editor {
         replace(edit.range.location, NSMaxRange(edit.range), with: Array(edit.replacement.replacingOccurrences(of: "\n", with: "\r").utf16),
                 select: edit.selection.location, edit.selection.length)
         sable_end_undo_step()
+        edited()
     }
 
     // MARK: Find

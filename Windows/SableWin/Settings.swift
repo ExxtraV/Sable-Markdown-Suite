@@ -14,7 +14,14 @@ struct Settings: Codable, Equatable {
     /// Extra space between lines, in hundredths of a line.
     var spacing = 30
     var scrolling = Scrolling.room
+    /// Paragraph focus: whether text fades the farther it is from the paragraph being written, or dims evenly.
+    var fadeGradually = true
     var dimMarkers = true
+    /// Whether dark themes darken toward the edges of the page, and by how much, in percent.
+    var edges = true
+    var edgeStrength = 65
+    /// The haze and drifting lights of the themes that have them.
+    var lights = true
     var toolbar = true
     var toolbarHides = true
     var tools = Tool.minimal
@@ -23,7 +30,7 @@ struct Settings: Codable, Equatable {
     var window: [Int32]?
 
     static let fonts = ["Georgia", "Cambria", "Palatino Linotype", "Calibri", "Segoe UI"]
-    static let sizes = 10...30, widths = 480...880, spacings = 10...65
+    static let sizes = 10...30, widths = 480...880, spacings = 10...65, edgeStrengths = 30...160
 
     /// What the page does as you write.
     enum Scrolling: String, Codable, CaseIterable {
@@ -45,7 +52,7 @@ struct Settings: Codable, Equatable {
     }
     static let mostRecent = 8
 
-    private enum CodingKeys: String, CodingKey { case theme, font, size, zoom, focus, width, spacing, scrolling, dimMarkers, toolbar, toolbarHides, tools, recent, window }
+    private enum CodingKeys: String, CodingKey { case theme, font, size, zoom, focus, width, spacing, scrolling, fadeGradually, dimMarkers, edges, edgeStrength, lights, toolbar, toolbarHides, tools, recent, window }
 
     /// Where to keep them. Nil while testing, so a test never touches the real ones.
     nonisolated(unsafe) static var path: String?
@@ -68,7 +75,11 @@ struct Settings: Codable, Equatable {
         if let points: Int = read(.width), Self.widths.contains(points) { width = points }
         if let hundredths: Int = read(.spacing), Self.spacings.contains(hundredths) { spacing = hundredths }
         scrolling = read(.scrolling) ?? scrolling
+        fadeGradually = read(.fadeGradually) ?? fadeGradually
         dimMarkers = read(.dimMarkers) ?? dimMarkers
+        edges = read(.edges) ?? edges
+        if let percent: Int = read(.edgeStrength), Self.edgeStrengths.contains(percent) { edgeStrength = percent }
+        lights = read(.lights) ?? lights
         toolbar = read(.toolbar) ?? toolbar
         toolbarHides = read(.toolbarHides) ?? toolbarHides
         if let ids: [String] = read(.tools) { tools = Tool.all.map(\.id).filter(ids.contains) }
@@ -96,6 +107,7 @@ struct Settings: Codable, Equatable {
     mutating func resetStyle() {
         let usual = Settings()
         (theme, font, size, zoom, width, spacing) = (usual.theme, usual.font, usual.size, usual.zoom, usual.width, usual.spacing)
+        (edges, edgeStrength, lights) = (usual.edges, usual.edgeStrength, usual.lights)
     }
 
     mutating func remember(_ path: String) {

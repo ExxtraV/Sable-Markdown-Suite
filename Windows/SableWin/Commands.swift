@@ -11,6 +11,7 @@ enum Commands {
         case focus, fullScreen, zoomIn, zoomOut, actualSize
         case reading, settings, style, menus, toolbar, toolbarHides, toolbarOptions, minimalTools, writersTools, everyTool
         case otherFont, smaller, larger, narrower, wider, tighter, looser, resetStyle, dimMarkers
+        case edges, lighterEdges, darkerEdges, lights, fadeGradually, dimEvenly
     }
     private static let recentBase: Int32 = 1000
     static let themeBase: Int32 = 1100, fontBase: Int32 = 1200, scrollBase: Int32 = 1300, tabBase: Int32 = 1400, toolBase: Int32 = 1500
@@ -19,8 +20,7 @@ enum Commands {
                                              .bullets, .numbers, .tasks, .sceneBreak, .focus]
     nonisolated(unsafe) private static var recentMenu: Int32 = 0
 
-    /// The themes that are only paper and ink. The others drift with light, which this version can't draw yet.
-    static let themes = ThemePalette.all.filter { !$0.particles && $0.haze == nil }
+    static let themes = ThemePalette.all
 
     private static func menu(_ title: String, in parent: Int32 = 0) -> Int32 { withUTF16(title) { text, _ in sable_add_menu(text, parent) } }
 
@@ -111,6 +111,10 @@ enum Commands {
         func mark(_ command: Command, _ on: Bool) { sable_check_item(command.rawValue, on ? 1 : 0) }
         mark(.otherFont, !Settings.fonts.contains(settings.font))
         mark(.dimMarkers, settings.dimMarkers)
+        mark(.edges, settings.edges)
+        mark(.lights, settings.lights)
+        mark(.fadeGradually, settings.fadeGradually)
+        mark(.dimEvenly, !settings.fadeGradually)
         mark(.toolbar, settings.toolbar)
         mark(.toolbarHides, settings.toolbarHides)
         mark(.minimalTools, settings.tools == Tool.minimal)
@@ -124,6 +128,8 @@ enum Commands {
         allow(.tighter, settings.spacing > Settings.spacings.lowerBound)
         allow(.looser, settings.spacing < Settings.spacings.upperBound)
         allow(.toolbarHides, settings.toolbar)
+        allow(.lighterEdges, settings.edges && settings.edgeStrength > Settings.edgeStrengths.lowerBound)
+        allow(.darkerEdges, settings.edges && settings.edgeStrength < Settings.edgeStrengths.upperBound)
     }
 
     static func showReading(_ on: Bool) {
@@ -181,7 +187,7 @@ enum Commands {
         case .focus: app.change { $0.focus.toggle() }
         case .fullScreen: app.toggleFullScreen()
         case .reading: app.toggleReading()
-        case .settings, .style: app.settingsWindow.show(.look, app.settings)
+        case .settings, .style: app.settingsWindow.show(.theme, app.settings)
         case .toolbarOptions: app.settingsWindow.show(.toolbar, app.settings)
         case .menus: sable_show_menus()
         case .toolbar: app.change { $0.toolbar.toggle() }
@@ -195,6 +201,10 @@ enum Commands {
         case .tighter, .looser: app.change { $0.spacing = step($0.spacing, command == .looser ? 5 : -5, within: Settings.spacings) }
         case .resetStyle: app.change { $0.resetStyle() }
         case .dimMarkers: app.change { $0.dimMarkers.toggle() }
+        case .edges: app.change { $0.edges.toggle() }
+        case .lighterEdges, .darkerEdges: app.change { $0.edgeStrength = step($0.edgeStrength, command == .darkerEdges ? 5 : -5, within: Settings.edgeStrengths) }
+        case .lights: app.change { $0.lights.toggle() }
+        case .fadeGradually, .dimEvenly: app.change { $0.fadeGradually = command == .fadeGradually }
         case .zoomIn: sable_set_zoom(sable_zoom() + 5)
         case .zoomOut: sable_set_zoom(sable_zoom() - 5)
         case .actualSize: sable_set_zoom(100)

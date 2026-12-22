@@ -25,6 +25,9 @@ typedef struct {
     int32_t (*link)(int32_t position, int32_t open); // nonzero when that character on the reading page is a link
     void (*activated)(void);      // the window came to the front
     int32_t (*may_close)(void);
+    void (*edited)(void);         // a key, a paste, or an undo is done with, so it's safe to change the text again
+    void (*step)(int32_t redo);   // undo or redo was asked for
+    void (*laid_out)(void);       // lines may break in other places now
 } SableCallbacks;
 
 typedef struct {
@@ -32,6 +35,20 @@ typedef struct {
     int32_t dark;
     const uint16_t *body_font, *mono_font;
 } SableLook;
+
+/// What is drawn behind the words. A theme without shading, clouds, or lights is only its paper.
+typedef struct {
+    uint32_t paper, edge;
+    uint32_t chrome;                // the color along the top edge, for the bars that sit there
+    float vertical, horizontal;     // how opaque the edge color is at the top and bottom, and at the sides
+    const uint32_t *cloud_colors;
+    int32_t cloud_color_count;
+    float cloud_opacity;
+    const uint32_t *mote_colors;
+    int32_t mote_color_count, mote_count;
+    float drift;                    // 1 rises at an easy pace; a negative number falls
+    int32_t soft;                   // large, out-of-focus lights instead of small sharp ones
+} SableBackdrop;
 
 // Macros rather than enums, so Swift sees plain Int32 constants.
 #define SABLE_FIND_CHANGED 0
@@ -95,6 +112,7 @@ void sable_lay_out(int32_t width, int32_t scrolling);
 int32_t sable_start(const SableCallbacks *callbacks, const SableLook *look, const int32_t *place);
 void sable_get_place(int32_t place[5]);
 void sable_set_look(const SableLook *look);
+void sable_set_backdrop(const SableBackdrop *backdrop);
 /// The color the menu bar really has on screen, for the self-test.
 uint32_t sable_menu_bar_color(void);
 int32_t sable_full_screen(void);
@@ -136,6 +154,8 @@ void sable_open_link(const uint16_t *address);
 void sable_begin_styling(void);
 void sable_end_styling(void);
 void sable_format(const SableFormat *format);
+/// Only the color of some text, for paragraph focus.
+void sable_tint(int32_t start, int32_t end, uint32_t color);
 /// The look of the first character typed on an empty page.
 void sable_set_base(const SableFormat *format);
 void sable_format_paragraphs(int32_t start, int32_t end, float line_spacing, float space_after);
@@ -150,6 +170,14 @@ int32_t sable_choose_font(uint16_t *name);
 /// Writes beside the file and swaps it in, so a failure leaves the old file whole. Returns 0 or a Windows error code.
 uint32_t sable_write_file(const uint16_t *path, const uint8_t *bytes, uint32_t length);
 
+void sable_history(int32_t redo);
+/// The line on the page, as it is broken now, that holds a character: where it starts, and how far down it is in pixels.
+int32_t sable_line_start(int32_t position);
+int32_t sable_next_line(int32_t position);
+int32_t sable_line_y(int32_t position);
+/// Points on the page as pixels, at the zoom in use.
+int32_t sable_pixels(float points);
+
 /// Ends the current undo step, so what follows is taken back on its own.
 void sable_end_undo_step(void);
 /// Percent, held to the Mac editor's range. The text column grows and shrinks with it, so lines keep their length.
@@ -159,22 +187,35 @@ int32_t sable_zoom(void);
 // For the self-test: the same messages a keyboard sends.
 void sable_type(uint16_t character);
 void sable_press_return(void);
-void sable_undo(void);
+void sable_press_delete(void);
 int32_t sable_can_undo(void);
 /// How far the drawn cursor is from where the next character goes, sideways in pixels, and how tall it is.
 void sable_read_cursor(int32_t *off_by, int32_t *height);
 int32_t sable_column_width(void);
 int32_t sable_bar_shown(void);
+/// How far in the toolbar has glided, in percent.
+int32_t sable_bar_glide(void);
+void sable_focus_bar(void);
+/// Lets the window go about its business for a while.
+void sable_wait(int32_t milliseconds);
+/// How long this program has kept the processor busy so far.
+int32_t sable_busy_milliseconds(void);
+/// Whether what's behind the page shows through it.
+int32_t sable_page_is_clear(void);
+/// Whether the theme's lights are moving.
+int32_t sable_lights_drift(void);
+/// The color on the screen at a place in the window, in percent across and down.
+uint32_t sable_screen_color(int32_t across, int32_t down);
 int32_t sable_bar_count(void);
 /// How many buttons the settings window has, or -1 when one of them doesn't fit in it.
 int32_t sable_settings_count(void);
 void sable_press_button(int32_t command);
-/// Where a character's line starts in the window, and how tall the window is, in pixels.
-int32_t sable_line_y(int32_t position);
+/// How tall the window is, in pixels.
 int32_t sable_page_height(void);
 /// Scroll, and give back where the page ended up.
 int32_t sable_scroll_to(int32_t y);
 int32_t sable_scroll_bottom(void);
-void sable_click(int32_t position);
+/// Clicks wherever Windows says that place on the screen belongs. Nonzero when it reached the page through what's behind it.
+int32_t sable_click(int32_t position);
 void sable_read_format(int32_t position, SableFormat *format);
 #endif

@@ -54,6 +54,9 @@ jobs:
           Copy-Item "$runtime/*.dll" $out
           $vc = Get-ChildItem 'C:/Program Files*/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT' -Directory | Sort-Object FullName | Select-Object -Last 1
           Copy-Item "$vc/*.dll" $out
+          $mt = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/mt.exe' | Sort-Object FullName | Select-Object -Last 1
+          & $mt -nologo -manifest Windows/SableWin.manifest "-outputresource:$out/Sable Lightweight.exe;#1"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem $out | Format-Table Name, Length
       - name: Check the packaged app without Swift on the PATH
         shell: pwsh
@@ -65,7 +68,7 @@ jobs:
           if (-not $test.WaitForExit(300000)) { $test.Kill(); Write-Output 'Timed out' }
           if (Test-Path $report) { Get-Content $report }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          foreach ($scene in 'menu', 'look', 'writing', 'toolbar', 'light', 'reading') {
+          foreach ($scene in 'menu', 'theme', 'typeface', 'writing', 'light', 'reading', 'arcane', 'cosmic', 'focus') {
             $app = Start-Process $exe -ArgumentList '--sample', $scene -PassThru
             Start-Sleep 2
             if ($scene -eq 'menu') {

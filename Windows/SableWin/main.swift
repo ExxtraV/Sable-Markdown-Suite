@@ -21,7 +21,10 @@ var callbacks = SableCallbacks(
     escape: { app.escape() },
     link: { app.link(at: Int($0), open: $1 != 0) ? 1 : 0 },
     activated: { app.cameToFront() },
-    may_close: { app.close() ? 1 : 0 }
+    may_close: { app.close() ? 1 : 0 },
+    edited: { if app.canWrite { app.editor.edited() } },
+    step: { redo in if app.canWrite { app.editor.step(redo: redo != 0) } },
+    laid_out: { app.editor.fade() }
 )
 Commands.build()
 Commands.showRecent(app.settings.recent)

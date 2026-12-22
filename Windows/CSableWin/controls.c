@@ -11,6 +11,7 @@
 #include <uxtheme.h>
 #include "sable_win.h"
 #include "controls.h"
+#include "backdrop.h"
 
 enum { SWATCH = 100 };
 typedef struct {
@@ -249,7 +250,7 @@ void controls_enable(int command, int on) {
 
 // Like the Mac app's: it waits out of sight and comes when the pointer nears the top edge, unless told to stay. In full
 // screen it is also the way to the menus, so there it comes even when it's turned off.
-enum { REVEAL = 1, WATCH = 2 };
+enum { GLIDE = 1, WATCH = 2 };
 static int enabled = 1, hides = 1, full, revealed, starts_group[64];
 /// Checks in a row, 100 ms apart, that found the pointer far away. Below zero, it stays a while whatever the pointer does.
 static int away;
@@ -273,25 +274,48 @@ static int pointer_near(int reach) {
     return point.x >= 0 && point.x < area.right && point.y > -scaled(48) && point.y < scaled(reach);
 }
 
+/// Where the bar sits once it's in, and how much of the way in it is, from 0 to 1.
+static POINT home;
+static float glided;
+static ULONGLONG glide_tick;
+static int belongs(void) { return tools.count > 0 && (!floats() || revealed); }
+
+static void draw_glide(void) {
+    float eased = glided * glided * (3 - 2 * glided);
+    see_through(bar, paper, (int)(255 * eased));
+    SetWindowPos(bar, HWND_TOP, home.x, home.y - (int)((1 - eased) * (float)scaled(56)), 0, 0,
+                 SWP_NOSIZE | SWP_NOACTIVATE | (glided > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+}
+
+/// Slides and fades in or out over a third of a second, like the Mac's. It can turn around halfway.
+static void glide(void) {
+    ULONGLONG now = GetTickCount64();
+    float step = (float)(now - glide_tick) / 320;
+    glide_tick = now;
+    glided = !animations_allowed() ? (float)belongs() : belongs() ? min(1, glided + step) : max(0, glided - step);
+    draw_glide();
+    if (glided == (float)belongs()) KillTimer(bar, GLIDE);
+}
+
 static void show_bar(int on) {
     revealed = on;
     if (on && floats()) SetTimer(bar, WATCH, 100, NULL); else KillTimer(bar, WATCH);
-    int visible = tools.count > 0 && (!floats() || revealed);
-    SetWindowPos(bar, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | (visible ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    if (glided == (float)belongs()) { draw_glide(); return; }
+    glide_tick = GetTickCount64();
+    SetTimer(bar, GLIDE, 10, NULL);
+    // There from the first moment, so the keyboard can go to it at once.
+    if (belongs()) glided = max(glided, 0.05f);
+    glide();
 }
 
 void toolbar_pointer(void) {
     if (!bar || !floats() || revealed || !(enabled || full)) return;
-    // A short wait keeps a pointer passing by, or a selection being dragged, from calling it.
-    if (pointer_near(84) && !(GetKeyState(VK_LBUTTON) & 0x8000)) SetTimer(bar, REVEAL, 140, NULL);
+    // Not while a selection is being dragged up there.
+    if (pointer_near(84) && !(GetKeyState(VK_LBUTTON) & 0x8000)) { away = 0; show_bar(1); }
 }
 
 static void tick(UINT_PTR timer) {
-    if (timer == REVEAL) {
-        KillTimer(bar, REVEAL);
-        if (floats() && !revealed && pointer_near(84)) { away = 0; show_bar(1); }
-        return;
-    }
+    if (timer == GLIDE) { glide(); return; }
     if (pointer_near(128) || GetParent(GetFocus()) == bar) { if (away > 0) away = 0; }
     else if (++away >= 8) show_bar(0);
 }
@@ -310,7 +334,8 @@ void toolbar_place(int below) {
         MoveWindow(tools.items[index].view, x, scaled(6), width, bar_height() - scaled(12), TRUE);
         x += width;
     }
-    MoveWindow(bar, (area.right - total) / 2, below + scaled(floats() ? 10 : 6), total, bar_height(), TRUE);
+    home = (POINT){(area.right - total) / 2, below + scaled(floats() ? 10 : 6)};
+    SetWindowPos(bar, NULL, 0, 0, total, bar_height(), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     show_bar(revealed);
     InvalidateRect(bar, NULL, TRUE);
 }
@@ -400,7 +425,8 @@ void sable_bar_set(int32_t shows, int32_t hides_itself) {
     enabled = shows;
     hides = hides_itself;
 }
-int32_t sable_bar_shown(void) { return IsWindowVisible(bar) != 0; }
+int32_t sable_bar_shown(void) { return belongs(); }
+int32_t sable_bar_glide(void) { return (int32_t)(glided * 100); }
 int32_t sable_bar_count(void) { return tools.count; }
 
 // MARK: Settings window
@@ -633,7 +659,10 @@ void controls_set_look(COLORREF new_paper, COLORREF new_ink, int dark) {
     ink = new_ink;
     is_dark = dark;
     paper_brush = CreateSolidBrush(paper);
-    if (bar) RedrawWindow(bar, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    if (bar) {
+        draw_glide();
+        RedrawWindow(bar, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
     if (tips) SetWindowTheme(tips, dark ? L"DarkMode_Explorer" : NULL, NULL);
     if (settings) {
         BOOL title = dark;

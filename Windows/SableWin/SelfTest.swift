@@ -18,6 +18,7 @@ final class SelfTest {
         styling()
         undo()
         lists()
+        counting()
         cursor()
         emphasis()
         zoom()
@@ -26,6 +27,8 @@ final class SelfTest {
         commands()
         look()
         focus()
+        fading()
+        backdrop()
         find()
         reading()
         toolbar()
@@ -69,6 +72,9 @@ final class SelfTest {
         randomEdits()
         app.editor.focusing = true
         randomEdits()
+        Editor.fadesGradually = false
+        randomEdits()
+        Editor.fadesGradually = true
         app.editor.focusing = false
     }
 
@@ -102,10 +108,10 @@ final class SelfTest {
         type(" *one*")
         sable_end_undo_step()
         type(" two")
-        sable_undo()
+        app.editor.step(redo: false)
         check(text == "Start. *one*", "one undo takes back one step, not the styling (\(text.debugDescription))")
         var steps = 0
-        while sable_can_undo() != 0, steps < 50 { sable_undo(); steps += 1 }
+        while sable_can_undo() != 0, steps < 50 { app.editor.step(redo: false); steps += 1 }
         check(text == "Start.", "undoing everything gives back the original (\(steps) more steps)")
     }
 
@@ -118,6 +124,28 @@ final class SelfTest {
         sable_select(6, 6)
         type("\ntwo")
         check(text == "1. one\n2. two", "a numbered list counts on")
+    }
+
+    private func counting() {
+        load("1. one\n2. two\n3. three\n4. four\n\nAfter.")
+        sable_select(7, 14)
+        sable_press_delete()
+        check(text == "1. one\n2. three\n3. four\n\nAfter.", "deleting a numbered line counts the rest again (\(text.debugDescription))")
+        app.editor.step(redo: false)
+        check(text == "1. one\n2. two\n3. three\n4. four\n\nAfter.", "one undo brings back the line and its numbers (\(text.debugDescription))")
+        app.editor.step(redo: true)
+        check(text == "1. one\n2. three\n3. four\n\nAfter.", "one redo takes them away again (\(text.debugDescription))")
+        load("1. one\n2. two\n3. three")
+        sable_select(6, 6)
+        type("\nnew")
+        check(text == "1. one\n2. new\n3. two\n4. three", "a line added in the middle moves the others down (\(text.debugDescription))")
+        load("---\n1. a\n3. b\n---\n\n```\n1. a\n3. b\n```\n")
+        let left = text
+        sable_select(8, 8)
+        type("x")
+        sable_select(28, 28)
+        type("x")
+        check(text.count == left.count + 2 && text.components(separatedBy: "3. b").count == 3, "front matter and code keep the numbers they have (\(text.debugDescription))")
     }
 
     private func cursor() {
@@ -156,7 +184,7 @@ final class SelfTest {
         check(text == "one **two** three" && format(at: 7).bold == 1, "Ctrl+B makes the selection bold (\(text.debugDescription))")
         app.editor.wrap("**")
         check(text == "one two three" && format(at: 5).bold == 0, "Ctrl+B again takes it off (\(text.debugDescription))")
-        sable_undo()
+        app.editor.step(redo: false)
         check(text == "one **two** three", "undo takes back one shortcut at a time (\(text.debugDescription))")
         load("")
         app.editor.wrap("*")
@@ -252,7 +280,7 @@ final class SelfTest {
         sable_select(0, 0)
         run(.heading)
         check(text == "# One\nTwo" && format(at: 3).bold == 1, "the heading command makes a heading (\(text.debugDescription))")
-        sable_undo()
+        app.editor.step(redo: false)
         check(text == "One\nTwo", "one undo takes it back (\(text.debugDescription))")
         sable_select(0, 7)
         run(.bullets)
@@ -279,7 +307,7 @@ final class SelfTest {
             app.change { $0.theme = spec.id }
             if format(at: 0).color != Editor.ink { check(false, "\(spec.name) colors the text") }
             let bar = sable_menu_bar_color()
-            if bar != Editor.paper { check(false, "\(spec.name) colors the menu bar (\(String(bar, radix: 16)))") }
+            if bar != Backdrop.chrome(app.settings) { check(false, "\(spec.name) colors the menu bar (\(String(bar, radix: 16)))") }
         }
         check(true, "\(Commands.themes.count) themes apply")
         app.change { $0.theme = "paper"; $0.font = "Cambria"; $0.size = 18 }
@@ -305,6 +333,51 @@ final class SelfTest {
         check(format(at: end).color == ink && format(at: 36).color != ink, "a new paragraph is lit as it's typed (\(text.debugDescription))")
         app.editor.focusing = false
         check(format(at: 0).color == ink, "turning it off lights the page again")
+    }
+
+    private func fading() {
+        load((1...40).map { "Paragraph \($0)." }.joined(separator: "\n\n"))
+        app.editor.focusing = true
+        defer { app.editor.focusing = false }
+        func place(_ number: Int) -> Int { (text as NSString).range(of: "Paragraph \(number).").location }
+        func ink(_ number: Int) -> Int { Int(format(at: place(number)).color >> 8 & 255) }
+        sable_select(Int32(place(20)), Int32(place(20)))
+        let below = (20...40).map(ink), above = (1...20).reversed().map(ink)
+        check(zip(below, below.dropFirst()).allSatisfy { $0 >= $1 } && zip(above, above.dropFirst()).allSatisfy { $0 >= $1 } && Set(below).count > 5,
+              "paragraphs fade the farther they are from the one being written (\(below))")
+        sable_select(Int32(place(25)), Int32(place(25)))
+        check((25...40).map(ink) == Array(below.prefix(16)), "and the fade follows the cursor")
+        type("Some more words. ")
+        check((26...40).map(ink) == Array(below.prefix(16).dropFirst()), "typing leaves it as it was")
+    }
+
+    private func backdrop() {
+        func channel(_ color: UInt32) -> Int { Int(color & 255) + Int(color >> 8 & 255) + Int(color >> 16 & 255) }
+        load("")
+        check(sable_page_is_clear() == 1, "the page lets what's behind it show")
+        app.change { $0.theme = "graphite" }
+        let middle = channel(sable_screen_color(50, 50)), side = channel(sable_screen_color(1, 50)), foot = channel(sable_screen_color(50, 99))
+        check(abs(middle - channel(Editor.paper)) <= 3 && side < middle - 15 && foot < middle - 15, "a dark page darkens toward its edges (\(middle) in the middle, \(side) at the side, \(foot) at the foot)")
+        app.change { $0.edges = false }
+        check(abs(channel(sable_screen_color(1, 50)) - middle) <= 3, "unless that's turned off")
+        app.change { $0 = Settings(); $0.theme = "parchment" }
+        check(sable_screen_color(1, 50) == Editor.paper, "a light page stays even")
+        load("One two three")
+        sable_select(0, 0)
+        app.change { $0 = Settings() }
+        let through = sable_click(13)
+        var start: Int32 = 0, end: Int32 = 0
+        sable_get_selection(&start, &end)
+        check(start == 13, "a click on the empty page reaches the text (\(through == 1 ? "through the backdrop" : "directly"))")
+        for theme in ["arcane", "starfall", "cosmic", "graphite"] {
+            app.change { $0.theme = theme }
+            let busy = sable_busy_milliseconds()
+            sable_wait(3000)
+            note("\(theme): lights \(sable_lights_drift() == 1 ? "moving" : "still"), \(sable_busy_milliseconds() - busy) ms of processor time in 3 seconds with nothing typed")
+        }
+        app.change { $0.theme = "starfall"; $0.lights = false }
+        check(sable_lights_drift() == 0, "the lights can be turned off")
+        app.change { $0 = Settings() }
     }
 
     private func find() {
@@ -364,6 +437,13 @@ final class SelfTest {
 
     private func toolbar() {
         load("word")
+        sable_wait(1500)
+        check(sable_bar_shown() == 0 && sable_bar_glide() == 0, "the toolbar waits out of sight (\(sable_bar_glide())%)")
+        sable_focus_bar()
+        sable_wait(150)
+        let halfway = sable_bar_glide()
+        sable_wait(500)
+        check(halfway > 5 && halfway < 95 && sable_bar_glide() == 100, "it glides in instead of popping up (\(halfway)% after 150 ms)")
         app.change { $0.tools = Tool.writers; $0.toolbarHides = false }
         check(sable_bar_shown() == 1 && sable_bar_count() == Int32(Tool.writers.count + 1), "a toolbar that stays put shows its tools (\(sable_bar_count()))")
         sable_select(0, 4)
@@ -387,7 +467,7 @@ final class SelfTest {
             app.settingsWindow.show(tab, app.settings)
             check(sable_settings_count() > 3, "everything in \(tab.title) settings fits (\(sable_settings_count()) buttons)")
         }
-        app.settingsWindow.show(.look, app.settings)
+        app.settingsWindow.show(.typeface, app.settings)
         load("Text")
         sable_press_button(Commands.Command.larger.rawValue)
         sable_press_button(Commands.Command.wider.rawValue)

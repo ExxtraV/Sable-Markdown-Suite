@@ -56,6 +56,20 @@ whose look changed are repainted. `Editor` hands
 QuillCore a copy of just the lines being restyled, because Foundation on Windows is expected to convert the whole text
 for each regular-expression search. The cost of passing the whole manuscript, as the Mac editor does, hasn't been measured.
 
+## What is behind the words
+
+`backdrop.c` draws the paper, the shading toward the edges (every dark theme has it, as on the Mac), and the haze and
+drifting lights of Arcane, Starfall, and Cosmic, in a window under the page. The page is a layered window whose paper color
+is clear, so the backdrop shows between the letters. Windows only allows that inside another window when the program's
+manifest names Windows 10, so the build puts `Windows/SableWin.manifest` into the program. Without it the page is plain.
+Clear parts also let the pointer through, so the backdrop hands clicks and scrolling back to the page.
+
+The lights move about 30 times a second, and only the spots that changed are redrawn. They stop when another program
+comes forward, when the window is minimized, and when Windows is set to show no animations.
+
+Gradual paragraph focus colors only the lines within about twenty lines of the paragraph being written. A numbered list
+that counts itself again is a second change to the document, so `Editor.step` undoes or redoes both at once.
+
 ## How the package changes on Windows
 
 `Package.swift` has a Windows branch that declares only QuillCore and its tests (plus `QuillLogic` when asked), and Sable
@@ -68,11 +82,9 @@ words for now.
 
 - Coloring the menus to match the theme relies on undocumented Windows messages. If a later Windows drops them, the
   menu bar goes back to its usual light look and still works.
-- Themes with drifting motes or haze (Arcane, Starfall, Cosmic) are left out.
-
 - Bold, italics, and links in reading mode come from the editor's own spans on Windows (`MarkdownRuns.swift`), because
   Apple's parser isn't there. A test compares the two on a Mac. HTML entities such as `&amp;` stay as typed.
-- Left out of the settings for now: gradual paragraph focus, curly quotes as you type, sentence colors, words to cut, the
+- Left out of the settings for now: curly quotes as you type, sentence colors, words to cut, the
   writing goal, and placing the toolbar on a side.
 - `SafeFile` uses `NSFileCoordinator`, `FileManager.trashItem` and `fsgetpath`, none of which exist on Windows. A
   Windows edition needs its own version with the same guarantees.

@@ -5,11 +5,11 @@ import QuillCore
 /// The settings window: the Mac app's writing settings that this version can honor. Each change shows on the page at once.
 final class SettingsWindow {
     enum Tab: Int32, CaseIterable {
-        case look, writing, toolbar
-        var title: String { ["Look", "Writing", "Toolbar"][Int(rawValue)] }
+        case theme, typeface, writing, toolbar
+        var title: String { ["Theme", "Typeface", "Writing", "Toolbar"][Int(rawValue)] }
     }
-    private var tab = Tab.look
-    private enum Value: Int32 { case size = 3000, width, spacing }
+    private var tab = Tab.theme
+    private enum Value: Int32 { case size = 3000, width, spacing, edges }
 
     /// Fills the window, keeping the keyboard on the button that was just pressed.
     func show(_ tab: Tab, _ settings: Settings, focusing command: Int32? = nil) {
@@ -18,7 +18,8 @@ final class SettingsWindow {
         row("Show")
         for tab in Tab.allCases { add(Commands.tabBase + tab.rawValue, tab.title) }
         switch tab {
-        case .look: look(settings)
+        case .theme: theme(settings)
+        case .typeface: typeface(settings)
         case .writing: writing()
         case .toolbar: toolbar()
         }
@@ -30,19 +31,28 @@ final class SettingsWindow {
     /// After a change made here or anywhere else. Only a different font changes which buttons there are.
     func update(_ settings: Settings, from old: Settings) {
         guard sable_settings_shown() != 0 else { return }
-        if tab == .look, settings.font != old.font {
+        if tab == .typeface, settings.font != old.font {
             show(tab, settings, focusing: Settings.fonts.firstIndex(of: settings.font).map { Commands.fontBase + Int32($0) } ?? Commands.Command.otherFont.rawValue)
         }
         set(.size, "\(settings.size) pt")
         set(.width, "\(settings.width)")
         set(.spacing, Self.spacing(settings))
+        set(.edges, "\(settings.edgeStrength)%")
     }
 
-    private func look(_ settings: Settings) {
+    private func theme(_ settings: Settings) {
         heading("Theme")
         for (index, theme) in Commands.themes.enumerated() {
             withUTF16(theme.name) { name, _ in sable_settings_swatch(Commands.themeBase + Int32(index), name, Editor.color(theme.paperColor), Editor.color(theme.inkColor)) }
         }
+        heading("Behind the words")
+        add(Commands.Command.edges.rawValue, "Darken toward the edges (dark themes)", SABLE_SWITCH)
+        stepper("Edge darkness", .edges, "\(settings.edgeStrength)%", less: .lighterEdges, more: .darkerEdges)
+        add(Commands.Command.lights.rawValue, "Drifting lights (Arcane, Starfall, and Cosmic)", SABLE_SWITCH)
+        note("The page is lightest around your text, so the eye settles there. The lights rest while you\u{2019}re in another app, and stay off when Windows is set to show no animations.")
+    }
+
+    private func typeface(_ settings: Settings) {
         heading("Typeface")
         row("Writing font")
         for (index, name) in Settings.fonts.enumerated() { add(Commands.fontBase + Int32(index), name) }
@@ -61,6 +71,9 @@ final class SettingsWindow {
         note("Room Past the End lets you scroll the last line up to the middle. Centered keeps the line you\u{2019}re writing there.")
         heading("Page")
         add(Commands.Command.focus.rawValue, "Fade everything except the paragraph I\u{2019}m writing", SABLE_SWITCH)
+        row("The rest")
+        add(Commands.Command.fadeGradually.rawValue, "Fades Gradually")
+        add(Commands.Command.dimEvenly.rawValue, "Dims Evenly")
         add(Commands.Command.dimMarkers.rawValue, "Dim Markdown symbols (stars, hashes, brackets)", SABLE_SWITCH)
     }
 
