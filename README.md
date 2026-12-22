@@ -18,7 +18,7 @@
 
 ## Why Sable
 
-Sable aims to eliminate distractions to allow writers to focus on what they do best: write! While also providing the tools to create expansive tools, but only when you need them.
+Sable aims to eliminate distractions to allow writers to focus on what they do best: write! It also provides the tools to create expansive worlds, but only when you need them.
 
 ## Stay on the paragraph
 
