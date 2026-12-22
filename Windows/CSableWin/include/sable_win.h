@@ -21,6 +21,8 @@ typedef struct {
     void (*moved)(void);          // the cursor or the selection changed
     void (*command)(int32_t id);  // a menu item or its shortcut
     void (*find)(int32_t action); // something happened in the find bar: SABLE_FIND_...
+    void (*escape)(void);         // Escape was pressed on the page
+    int32_t (*link)(int32_t position, int32_t open); // nonzero when that character on the reading page is a link
     void (*activated)(void);      // the window came to the front
     int32_t (*may_close)(void);
 } SableCallbacks;
@@ -44,6 +46,18 @@ typedef struct {
 #define SABLE_COPY 3
 #define SABLE_PASTE 4
 #define SABLE_SELECT_ALL 5
+#define SABLE_SCROLL_STANDARD 0
+#define SABLE_SCROLL_ROOM 1
+#define SABLE_SCROLL_CENTER 2
+// How a button looks.
+#define SABLE_ICON 0
+#define SABLE_LETTER 1
+#define SABLE_LETTER_BOLD 2
+#define SABLE_LETTER_ITALIC 3
+#define SABLE_LETTER_STRUCK 4
+#define SABLE_FOCUS_LINES 5
+#define SABLE_BUTTON 6
+#define SABLE_SWITCH 7
 
 /// Menus are added before the window opens. A parent of 0 is the menu bar. A command of 0 is a separator, and a key of 0
 /// means the item has no shortcut of its own.
@@ -52,6 +66,30 @@ void sable_add_item(int32_t menu, int32_t command, const uint16_t *title, int32_
 void sable_clear_menu(int32_t menu);
 void sable_check_item(int32_t command, int32_t on);
 void sable_enable_item(int32_t command, int32_t on);
+/// Every menu in one list, for full screen, where there is no menu bar.
+void sable_show_menus(void);
+
+/// The toolbar. Whether a button is on or grayed out follows its command, as it does for menu items.
+void sable_bar_clear(void);
+void sable_bar_add(int32_t command, int32_t kind, const uint16_t *glyph, const uint16_t *title, const uint16_t *tip, int32_t toggles, int32_t new_group);
+void sable_bar_set(int32_t shows, int32_t hides_itself);
+
+/// The settings window, filled from the top down. Beginning again replaces what's in it.
+void sable_settings_begin(const uint16_t *title);
+void sable_settings_heading(const uint16_t *text);
+void sable_settings_note(const uint16_t *text);
+/// A name on the left; what is added next goes to the right of it.
+void sable_settings_row(const uint16_t *text);
+void sable_settings_add(int32_t command, int32_t kind, const uint16_t *title, const uint16_t *glyph);
+void sable_settings_swatch(int32_t command, const uint16_t *title, uint32_t paper, uint32_t ink);
+void sable_settings_value(int32_t id, const uint16_t *text);
+void sable_settings_set_value(int32_t id, const uint16_t *text);
+void sable_settings_show(int32_t focused_command);
+void sable_settings_close(void);
+int32_t sable_settings_shown(void);
+
+/// The text column's width at 100%, and what the page does as you write: SABLE_SCROLL_...
+void sable_lay_out(int32_t width, int32_t scrolling);
 
 /// `place` is left, top, right, bottom, and whether the window was maximized, or null for wherever Windows likes.
 int32_t sable_start(const SableCallbacks *callbacks, const SableLook *look, const int32_t *place);
@@ -82,6 +120,18 @@ int32_t sable_find_text(uint16_t *buffer, int32_t capacity);
 void sable_set_find_text(const uint16_t *text);
 void sable_set_find_note(const uint16_t *text);
 
+/// Reading mode's page. `sable_format` applies to it between these two.
+void sable_page_begin(const uint16_t *text, int32_t length);
+void sable_page_paragraph(int32_t start, int32_t end, float line_spacing, float space_after, float indent, int32_t centered);
+void sable_page_end(void);
+void sable_show_reading(int32_t on);
+void sable_page_select(int32_t start, int32_t end);
+void sable_page_selection(int32_t *start, int32_t *end);
+/// The first character of the line at the top of the window, in the document or on the reading page, whichever shows.
+int32_t sable_top_position(void);
+void sable_scroll_to_position(int32_t position);
+void sable_open_link(const uint16_t *address);
+
 /// Formatting between these two is drawn once, at the end, and never becomes an undo step.
 void sable_begin_styling(void);
 void sable_end_styling(void);
@@ -95,6 +145,8 @@ void sable_alert(const uint16_t *message);
 /// 1 for yes, 0 for no, -1 for cancel.
 int32_t sable_ask(const uint16_t *message, int32_t with_cancel);
 int32_t sable_choose_file(int32_t saving, uint16_t *path, int32_t capacity);
+/// `name` holds at least 32 units: the font in use, and then the one chosen. Returns 0 when nothing was.
+int32_t sable_choose_font(uint16_t *name);
 /// Writes beside the file and swaps it in, so a failure leaves the old file whole. Returns 0 or a Windows error code.
 uint32_t sable_write_file(const uint16_t *path, const uint8_t *bytes, uint32_t length);
 
@@ -112,6 +164,11 @@ int32_t sable_can_undo(void);
 /// How far the drawn cursor is from where the next character goes, sideways in pixels, and how tall it is.
 void sable_read_cursor(int32_t *off_by, int32_t *height);
 int32_t sable_column_width(void);
+int32_t sable_bar_shown(void);
+int32_t sable_bar_count(void);
+/// How many buttons the settings window has, or -1 when one of them doesn't fit in it.
+int32_t sable_settings_count(void);
+void sable_press_button(int32_t command);
 /// Where a character's line starts in the window, and how tall the window is, in pixels.
 int32_t sable_line_y(int32_t position);
 int32_t sable_page_height(void);

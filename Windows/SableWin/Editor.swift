@@ -15,6 +15,8 @@ final class Editor {
     nonisolated(unsafe) static var bodySize: Float = 14
     nonisolated(unsafe) static var theme = ThemePalette.named("midnight") { didSet { colors = Colors(theme) } }
     nonisolated(unsafe) private static var colors = Colors(theme)
+    nonisolated(unsafe) static var lineSpacing: Float = 0.3
+    nonisolated(unsafe) static var dimsMarkers = true
 
     private var units: [UInt16] = []
     private var previous: NSString = ""
@@ -167,12 +169,15 @@ final class Editor {
 
     // MARK: Painting
 
-    private static func color(_ rgb: RGB) -> UInt32 {
+    static func color(_ rgb: RGB) -> UInt32 {
         func byte(_ value: Double) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
         return byte(rgb.red) | byte(rgb.green) << 8 | byte(rgb.blue) << 16
     }
     static var paper: UInt32 { colors.paper }
     static var ink: UInt32 { colors.ink }
+    static var muted: UInt32 { colors.muted }
+    static var quiet: UInt32 { colors.marker }
+    static var linkColor: UInt32 { colors.link }
 
     /// The theme's colors, blended with its paper the way the Mac editor's see-through ones look.
     private struct Colors {
@@ -196,7 +201,7 @@ final class Editor {
         }
     }
 
-    private static var plain: SableFormat {
+    static var plain: SableFormat {
         SableFormat(start: 0, end: 0, color: colors.ink, background: SABLE_NO_COLOR, size: bodySize,
                     bold: 0, italic: 0, strike: 0, underline: 0, mono: 0)
     }
@@ -235,7 +240,7 @@ final class Editor {
             case .heading, .list: break
             }
         }
-        for span in spans { for marker in span.markers { change(marker) { $0.color = colors.marker } } }
+        if Self.dimsMarkers { for span in spans { for marker in span.markers { change(marker) { $0.color = colors.marker } } } }
 
         if focusing {
             for index in looks.indices where !NSLocationInRange(range.location + index, focus) {
@@ -262,7 +267,7 @@ final class Editor {
         sable_begin_styling()
         let lines = known == nil ? range : edit!.inserted
         if known == nil || units[lines.location..<NSMaxRange(lines)].contains(13) {
-            sable_format_paragraphs(Int32(lines.location), Int32(NSMaxRange(lines)), 1.3, Self.bodySize * 0.35)
+            sable_format_paragraphs(Int32(lines.location), Int32(NSMaxRange(lines)), 1 + Self.lineSpacing, Self.bodySize * 0.35)
         }
         if known == nil {
             // The plain look first, so a passage with little markup takes only a few more calls.
@@ -365,7 +370,9 @@ final class Editor {
     // MARK: Find
 
     /// Where `query` appears, whatever its capitals.
-    func matches(of query: String) -> [NSRange] {
+    func matches(of query: String) -> [NSRange] { Self.matches(of: query, in: units) }
+
+    static func matches(of query: String, in units: [UInt16]) -> [NSRange] {
         let wanted = query.utf16.map(Self.folded)
         guard let first = wanted.first, wanted.count <= units.count else { return [] }
         let text = units.map(Self.folded)

@@ -18,6 +18,8 @@ var callbacks = SableCallbacks(
     moved: { app.editor.cursorMoved() },
     command: { Commands.run($0, in: app) },
     find: { app.find($0) },
+    escape: { app.escape() },
+    link: { app.link(at: Int($0), open: $1 != 0) ? 1 : 0 },
     activated: { app.cameToFront() },
     may_close: { app.close() ? 1 : 0 }
 )
@@ -33,7 +35,7 @@ app.applyLook()
 sable_set_zoom(Int32(app.settings.zoom))
 
 if testing { exit(SelfTest(app: app, reportPath: arguments[2]).run() ? 0 : 1) }
-if showingSample { app.showSample() } else {
+if showingSample { app.showSample(as: arguments.dropFirst(2).first ?? "") } else {
     app.startEmpty()
     // Double-clicking a file in Explorer starts the app with the file's path.
     if arguments.count > 1 { app.openAndRemember(URL(fileURLWithPath: arguments[1]).path.replacingOccurrences(of: "/", with: "\\")) }

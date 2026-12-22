@@ -16,8 +16,10 @@
 #include <tom.h>
 #include <dwmapi.h>
 #include <uxtheme.h>
+#include <shellapi.h>
 #include <stdio.h>
 #include "sable_win.h"
+#include "controls.h"
 
 // Declared here because not every SDK exports it for C.
 static const GUID IID_TextDocument = {0x8CC497C0, 0xA1DF, 0x11CE, {0x80, 0x98, 0x00, 0xAA, 0x00, 0x47, 0xBE, 0x5D}};
@@ -26,10 +28,16 @@ static const GUID IID_TextDocument = {0x8CC497C0, 0xA1DF, 0x11CE, {0x80, 0x98, 0
 static const ULONGLONG UNDO_PAUSE = 1500;
 
 static HWND window, edit;
+// Reading mode's page: a second control, so nothing it shows can touch the document or its undo history.
+static HWND reader;
+static ITextDocument *reader_document;
+static int reading;
 // The find bar: a label, the field, and a note such as "2 of 7".
 static HWND find_label, find_field, find_note;
 static int finding;
 static ITextDocument *document;
+/// What formatting applies to: the document, except while the reading page is being made.
+static ITextDocument *canvas_document;
 static SableCallbacks callbacks;
 static uint32_t paper, ink;
 static BSTR body_font, mono_font;
@@ -44,29 +52,35 @@ static HMENU menu_bar, menus[MOST_MENUS];
 static ACCEL shortcuts[MOST_SHORTCUTS];
 static int menu_count, shortcut_count;
 static WINDOWPLACEMENT before_full_screen;
+static int page_width = 700, scrolling = SABLE_SCROLL_ROOM;
 
 static int scaled(int value) { return MulDiv(value, (int)dpi, 96); }
 static int zoomed(int value) { return MulDiv(scaled(value), sable_zoom(), 100); }
 static void set_room(int pixels);
 static int half_page(void);
+static HWND page(void) { return reading ? reader : edit; }
+static void focus_page(void) { SetFocus(page()); }
 static int key_down(int key) { return (GetKeyState(key) & 0x8000) != 0; }
 
 // The text sits in one centered column. The control fills the window, so its scroll bar stays at the edge.
 static void lay_out(void) {
     RECT area;
     GetClientRect(window, &area);
-    int bar = finding ? scaled(40) : 0;
-    MoveWindow(edit, 0, bar, area.right, area.bottom - bar, TRUE);
+    int band = toolbar_band(), bar = finding ? scaled(40) : 0;
+    MoveWindow(edit, 0, band + bar, area.right, area.bottom - band - bar, TRUE);
+    MoveWindow(reader, 0, band + bar, area.right, area.bottom - band - bar, TRUE);
+    toolbar_place(band ? 0 : bar);
     if (finding) {
-        int height = scaled(22), top = (bar - height) / 2, left = scaled(16), field = min(scaled(320), area.right / 2);
+        int height = scaled(22), top = band + (bar - height) / 2, left = scaled(16), field = min(scaled(320), area.right / 2);
         MoveWindow(find_label, left, top, scaled(40), height, TRUE);
         MoveWindow(find_field, left + scaled(44), top, field, height, TRUE);
         MoveWindow(find_note, left + scaled(60) + field, top, max(0, area.right - left - scaled(60) - field), height, TRUE);
     }
     GetClientRect(edit, &area);
-    int margin = max(scaled(24), (int)(area.right - zoomed(700)) / 2);
+    int margin = max(scaled(24), (int)(area.right - zoomed(page_width)) / 2);
     RECT column = {margin, scaled(36), max(margin + scaled(80), area.right - margin), area.bottom};
     SendMessageW(edit, EM_SETRECT, 0, (LPARAM)&column);
+    SendMessageW(reader, EM_SETRECT, 0, (LPARAM)&column);
     set_room(half_page());
 }
 
@@ -82,7 +96,10 @@ static int page_height(void) {
     GetClientRect(edit, &area);
     return area.bottom;
 }
-static int half_page(void) { return max(0, page_height() / 2 - scaled(24)); }
+static int half_page(void) {
+    int half = max(0, page_height() / 2 - scaled(24));
+    return scrolling == SABLE_SCROLL_STANDARD ? min(scaled(36), half) : half;
+}
 /// The least that stays empty under the line being written.
 static int breathing_room(void) { return min(scaled(84), half_page()); }
 static int line_top(int32_t position) {
@@ -144,6 +161,16 @@ static void settle(int before) {
     SendMessageW(edit, EM_SETSCROLLPOS, 0, (LPARAM)&point);
 }
 
+/// Keeps the line being written in the middle of the window, once there are enough lines above it.
+static void center_line(void) {
+    int32_t start, end;
+    sable_get_selection(&start, &end);
+    int now = scroll_position(), wanted = max(0, now + line_top(end) - page_height() / 2 + scaled(24));
+    if (wanted == now) return;
+    POINT point = {0, wanted};
+    SendMessageW(edit, EM_SETSCROLLPOS, 0, (LPARAM)&point);
+}
+
 static void paste_plain(void) { SendMessageW(edit, EM_PASTESPECIAL, CF_UNICODETEXT, 0); }
 
 static float size_of(ITextRange *range) {
@@ -181,7 +208,8 @@ static LRESULT handle(HWND view, UINT message, WPARAM wide, LPARAM data);
 
 static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM data, UINT_PTR id, DWORD_PTR context) {
     (void)id; (void)context;
-    int types = 0, adds_lines = 0, before = 0;
+    int types = 0, adds_lines = 0, before = 0, centers = 0;
+    if (message == WM_MOUSEMOVE) toolbar_pointer();
     if (depth == 0) {
         switch (message) {
         case WM_MOUSEWHEEL: case WM_VSCROLL: case WM_NCMOUSEMOVE: case WM_NCLBUTTONDOWN:
@@ -196,7 +224,8 @@ static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM d
         }
     }
     if (types) {
-        prepare_to_type();
+        centers = scrolling == SABLE_SCROLL_CENTER && message != WM_LBUTTONDOWN;
+        if (centers) { set_room(half_page()); adds_lines = 1; } else prepare_to_type();
         before = scroll_position();
         if (adds_lines) SendMessageW(edit, WM_SETREDRAW, FALSE, 0);
     }
@@ -223,7 +252,7 @@ static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM d
         place_cursor();
         depth--;
     }
-    if (types) settle(before);
+    if (centers) center_line(); else if (types) settle(before);
     if (adds_lines) {
         SendMessageW(edit, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(edit, NULL, FALSE);
@@ -281,10 +310,10 @@ static LRESULT handle(HWND view, UINT message, WPARAM wide, LPARAM data) {
             return 0;
         }
         if (wide == VK_ESCAPE) {
-            if (finding) callbacks.find(SABLE_FIND_CLOSE);
-            else if (sable_full_screen()) sable_set_full_screen(0);
+            callbacks.escape();
             return 0;
         }
+        if (wide == VK_F6) { toolbar_focus(); return 0; }
         if (control && (wide == VK_OEM_PLUS || wide == VK_ADD)) { sable_set_zoom(sable_zoom() + 5); return 0; }
         if (control && (wide == VK_OEM_MINUS || wide == VK_SUBTRACT)) { sable_set_zoom(sable_zoom() - 5); return 0; }
         if (control && (wide == '0' || wide == VK_NUMPAD0)) { sable_set_zoom(100); return 0; }
@@ -305,13 +334,139 @@ static LRESULT handle(HWND view, UINT message, WPARAM wide, LPARAM data) {
     return DefSubclassProc(view, message, wide, data);
 }
 
+// MARK: Reading mode
+
+/// The character under the pointer, or -1 when it's over empty paper.
+static int32_t character_under(LPARAM data) {
+    POINTL point = {(short)LOWORD(data), (short)HIWORD(data)}, left = {0, 0}, right = {0, 0};
+    int32_t position = (int32_t)SendMessageW(reader, EM_CHARFROMPOS, 0, (LPARAM)&point);
+    SendMessageW(reader, EM_POSFROMCHAR, (WPARAM)&left, position);
+    SendMessageW(reader, EM_POSFROMCHAR, (WPARAM)&right, position + 1);
+    int below = point.y >= left.y && point.y < left.y + line_height();
+    return below && point.x >= left.x && (right.y != left.y || point.x < right.x) ? position : -1;
+}
+
+static LRESULT CALLBACK reader_proc(HWND view, UINT message, WPARAM wide, LPARAM data, UINT_PTR id, DWORD_PTR context) {
+    (void)id; (void)context;
+    switch (message) {
+    case WM_MOUSEMOVE:
+        toolbar_pointer();
+        break;
+    case WM_SETFOCUS: {
+        LRESULT result = DefSubclassProc(view, message, wide, data);
+        HideCaret(view);
+        return result;
+    }
+    case WM_SETCURSOR: {
+        POINT point;
+        GetCursorPos(&point);
+        ScreenToClient(view, &point);
+        int32_t position = LOWORD(data) == HTCLIENT ? character_under(MAKELPARAM(point.x, point.y)) : -1;
+        if (position < 0 || !callbacks.link(position, 0)) break;
+        SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_HAND));
+        return TRUE;
+    }
+    case WM_LBUTTONUP: {
+        LRESULT result = DefSubclassProc(view, message, wide, data);
+        CHARRANGE range;
+        SendMessageW(view, EM_EXGETSEL, 0, (LPARAM)&range);
+        int32_t position = range.cpMin == range.cpMax ? character_under(data) : -1;
+        if (position >= 0) callbacks.link(position, 1);
+        return result;
+    }
+    case WM_MOUSEWHEEL:
+        if (GET_KEYSTATE_WPARAM(wide) & MK_CONTROL) return SendMessageW(edit, message, wide, data);
+        break;
+    case WM_KEYDOWN: {
+        // There is no cursor to move, so the arrows move the page.
+        int control = key_down(VK_CONTROL);
+        if (control && (wide == VK_OEM_PLUS || wide == VK_ADD || wide == VK_OEM_MINUS || wide == VK_SUBTRACT || wide == '0' || wide == VK_NUMPAD0))
+            return SendMessageW(edit, message, wide, data);
+        if (key_down(VK_SHIFT) && wide != VK_SPACE) break;
+        int scroll = wide == VK_UP ? SB_LINEUP : wide == VK_DOWN ? SB_LINEDOWN : wide == VK_PRIOR ? SB_PAGEUP
+            : wide == VK_NEXT ? SB_PAGEDOWN : wide == VK_HOME ? SB_TOP : wide == VK_END ? SB_BOTTOM
+            : wide == VK_SPACE ? (key_down(VK_SHIFT) ? SB_PAGEUP : SB_PAGEDOWN) : -1;
+        if (scroll >= 0) { SendMessageW(view, WM_VSCROLL, (WPARAM)scroll, 0); return 0; }
+        if (wide == VK_ESCAPE) { callbacks.escape(); return 0; }
+        if (wide == VK_F6) { toolbar_focus(); return 0; }
+        break;
+    }
+    }
+    return DefSubclassProc(view, message, wide, data);
+}
+
+void sable_page_begin(const uint16_t *text, int32_t length) {
+    long count;
+    ITextRange *range = NULL;
+    SendMessageW(reader, EM_SETREADONLY, FALSE, 0);
+    canvas_document = reader_document;
+    ITextDocument_Freeze(reader_document, &count);
+    ITextDocument_Range(reader_document, 0, 0x3FFFFFFF, &range);
+    if (!range) return;
+    BSTR string = SysAllocStringLen((const OLECHAR *)text, (UINT)length);
+    ITextRange_SetText(range, string);
+    SysFreeString(string);
+    ITextRange_Release(range);
+}
+
+void sable_page_end(void) {
+    long count;
+    ITextDocument_Unfreeze(reader_document, &count);
+    canvas_document = document;
+    SendMessageW(reader, EM_SETREADONLY, TRUE, 0);
+}
+
+void sable_page_paragraph(int32_t start, int32_t end, float line_spacing, float space_after, float indent, int32_t centered) {
+    ITextRange *range = NULL;
+    ITextPara *paragraph = NULL;
+    ITextDocument_Range(reader_document, start, end, &range);
+    if (range && SUCCEEDED(ITextRange_GetPara(range, &paragraph)) && paragraph) {
+        ITextPara_SetLineSpacing(paragraph, tomLineSpaceMultiple, line_spacing);
+        ITextPara_SetSpaceAfter(paragraph, space_after);
+        ITextPara_SetIndents(paragraph, 0, indent, 0);
+        ITextPara_SetAlignment(paragraph, centered ? tomAlignCenter : tomAlignLeft);
+        ITextPara_Release(paragraph);
+    }
+    if (range) ITextRange_Release(range);
+}
+
+void sable_show_reading(int32_t on) {
+    reading = on;
+    ShowWindow(on ? reader : edit, SW_SHOWNA);
+    ShowWindow(on ? edit : reader, SW_HIDE);
+    focus_page();
+}
+
+void sable_page_select(int32_t start, int32_t end) {
+    CHARRANGE range = {start, end};
+    SendMessageW(reader, EM_EXSETSEL, 0, (LPARAM)&range);
+    SendMessageW(reader, EM_SCROLLCARET, 0, 0);
+}
+void sable_page_selection(int32_t *start, int32_t *end) {
+    CHARRANGE range;
+    SendMessageW(reader, EM_EXGETSEL, 0, (LPARAM)&range);
+    *start = range.cpMin;
+    *end = range.cpMax;
+}
+
+int32_t sable_top_position(void) {
+    return (int32_t)SendMessageW(page(), EM_LINEINDEX, (WPARAM)SendMessageW(page(), EM_GETFIRSTVISIBLELINE, 0, 0), 0);
+}
+void sable_scroll_to_position(int32_t position) {
+    if (!reading) prepare_to_scroll();
+    LRESULT line = SendMessageW(page(), EM_EXLINEFROMCHAR, 0, position);
+    SendMessageW(page(), EM_LINESCROLL, 0, line - SendMessageW(page(), EM_GETFIRSTVISIBLELINE, 0, 0));
+}
+
+void sable_open_link(const uint16_t *address) { ShellExecuteW(window, L"open", (LPCWSTR)address, NULL, NULL, SW_SHOWNORMAL); }
+
 static LRESULT CALLBACK find_proc(HWND view, UINT message, WPARAM wide, LPARAM data, UINT_PTR id, DWORD_PTR context) {
     (void)id; (void)context;
     if (message == WM_KEYDOWN) {
         switch (wide) {
         case VK_RETURN: callbacks.find(key_down(VK_SHIFT) ? SABLE_FIND_PREVIOUS : SABLE_FIND_NEXT); return 0;
         case VK_ESCAPE: callbacks.find(SABLE_FIND_CLOSE); return 0;
-        case VK_TAB: SetFocus(edit); return 0;
+        case VK_TAB: focus_page(); return 0;
         }
     }
     if (message == WM_CHAR && (wide == '\r' || wide == '\t' || wide == 27)) return 0;
@@ -326,12 +481,6 @@ static LRESULT CALLBACK find_proc(HWND view, UINT message, WPARAM wide, LPARAM d
 enum { DRAW_MENU_BAR = 0x0091, DRAW_MENU_BAR_ITEM = 0x0092 };
 typedef struct { HMENU menu; HDC canvas; DWORD flags; } MenuBarDrawing;
 typedef struct { DRAWITEMSTRUCT item; MenuBarDrawing bar; int position; } MenuBarItemDrawing; // more follows, unused here
-
-static COLORREF tinted(int percent) {
-    #define MIX(part) (BYTE)((part(paper) * (100 - percent) + part(ink) * percent) / 100)
-    return RGB(MIX(GetRValue), MIX(GetGValue), MIX(GetBValue));
-    #undef MIX
-}
 
 /// A high contrast theme's colors were chosen for a reason, so they stay.
 static int colors_menu_bar(void) {
@@ -412,8 +561,18 @@ static LRESULT CALLBACK window_proc(HWND view, UINT message, WPARAM wide, LPARAM
         if (edit && wide != SIZE_MINIMIZED) lay_out();
         return 0;
     case WM_SETFOCUS:
-        if (edit) SetFocus(edit);
+        if (edit) focus_page();
         return 0;
+    case WM_MOUSEMOVE:
+        toolbar_pointer();
+        break;
+    case RUN_COMMAND:
+        if (!composing) callbacks.command((int32_t)wide);
+        return 0;
+    case WM_SYSCOMMAND:
+        // Alt and F10 open the menus in full screen too, where there is no menu bar. Alt+Space is the window's own menu.
+        if ((wide & 0xFFF0) == SC_KEYMENU && sable_full_screen() && data != ' ') { sable_show_menus(); return 0; }
+        break;
     case WM_COMMAND:
         if ((HWND)data == edit && edit) {
             if (HIWORD(wide) == EN_CHANGE && !styling && !composing && callbacks.changed) callbacks.changed();
@@ -475,6 +634,7 @@ void sable_set_look(const SableLook *look) {
     body_font = SysAllocString((const OLECHAR *)look->body_font);
     mono_font = SysAllocString((const OLECHAR *)look->mono_font);
     paper_brush = CreateSolidBrush(paper);
+    controls_set_look(paper, ink, look->dark);
     if (window) {
         BOOL dark = look->dark;
         SetClassLongPtrW(window, GCLP_HBRBACKGROUND, (LONG_PTR)paper_brush);
@@ -486,6 +646,8 @@ void sable_set_look(const SableLook *look) {
     if (edit) {
         SendMessageW(edit, EM_SETBKGNDCOLOR, 0, paper);
         SetWindowTheme(edit, look->dark ? L"DarkMode_Explorer" : L"Explorer", NULL); // the scroll bar
+        SendMessageW(reader, EM_SETBKGNDCOLOR, 0, paper);
+        SetWindowTheme(reader, look->dark ? L"DarkMode_Explorer" : L"Explorer", NULL);
     }
     if (old) DeleteObject(old);
 }
@@ -525,9 +687,12 @@ int32_t sable_start(const SableCallbacks *functions, const SableLook *look, cons
                              scaled(960), scaled(720), NULL, menu_bar, class.hInstance, NULL);
     if (!window) return 0;
 
-    edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL,
+    edit = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL,
                            0, 0, 10, 10, window, NULL, class.hInstance, NULL);
-    if (!edit) return 0;
+    reader = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | WS_CLIPSIBLINGS | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_READONLY,
+                             0, 0, 10, 10, window, NULL, class.hInstance, NULL);
+    if (!edit || !reader) return 0;
+    controls_start(window, dpi, focus_page);
     HFONT font = CreateFontW(-scaled(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     // The label comes just before the field, which is how a screen reader knows what the field is called.
     find_label = CreateWindowExW(0, L"STATIC", L"Find", WS_CHILD, 0, 0, 10, 10, window, NULL, class.hInstance, NULL);
@@ -542,6 +707,16 @@ int32_t sable_start(const SableCallbacks *functions, const SableLook *look, cons
     SendMessageW(edit, EM_GETOLEINTERFACE, 0, (LPARAM)&ole);
     if (!ole || FAILED(IUnknown_QueryInterface((IUnknown *)ole, &IID_TextDocument, (void **)&document))) return 0;
     IUnknown_Release((IUnknown *)ole);
+    canvas_document = document;
+    ole = NULL;
+    SendMessageW(reader, EM_GETOLEINTERFACE, 0, (LPARAM)&ole);
+    if (!ole || FAILED(IUnknown_QueryInterface((IUnknown *)ole, &IID_TextDocument, (void **)&reader_document))) return 0;
+    IUnknown_Release((IUnknown *)ole);
+    SetWindowSubclass(reader, reader_proc, 4, 0);
+    RevokeDragDrop(reader);
+    SendMessageW(reader, EM_EXLIMITTEXT, 0, 0x7FFFFFFE);
+    SendMessageW(reader, EM_SETEVENTMASK, 0, 0);
+    SendMessageW(reader, EM_SETUNDOLIMIT, 0, 0);
     SetWindowSubclass(edit, edit_proc, 1, 0);
     RevokeDragDrop(edit); // dropped text could carry fonts and pictures
     SendMessageW(edit, EM_EXLIMITTEXT, 0, 0x7FFFFFFE);
@@ -567,6 +742,8 @@ int32_t sable_loop(void) {
     HACCEL accelerators = CreateAcceleratorTableW(shortcuts, shortcut_count);
     MSG message;
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
+        // A shortcut pressed in the settings window isn't meant for the page behind it.
+        if (settings_message(&message)) continue;
         if (TranslateAcceleratorW(window, accelerators, &message)) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
@@ -598,12 +775,14 @@ void sable_set_full_screen(int32_t on) {
         GetWindowPlacement(window, &before_full_screen);
         GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
         SetMenu(window, NULL);
+        toolbar_full_screen(1);
         SetWindowLongPtrW(window, GWL_STYLE, style & ~(LONG_PTR)WS_OVERLAPPEDWINDOW);
         SetWindowPos(window, HWND_TOP, monitor.rcMonitor.left, monitor.rcMonitor.top, monitor.rcMonitor.right - monitor.rcMonitor.left,
                      monitor.rcMonitor.bottom - monitor.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     } else {
         SetWindowLongPtrW(window, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
         SetMenu(window, menu_bar);
+        toolbar_full_screen(0);
         SetWindowPlacement(window, &before_full_screen);
         SetWindowPos(window, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     }
@@ -632,11 +811,41 @@ void sable_clear_menu(int32_t menu) {
     while (DeleteMenu(menus[menu - 1], 0, MF_BYPOSITION)) {}
 }
 
-void sable_check_item(int32_t command, int32_t on) { CheckMenuItem(menu_bar, (UINT)command, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED)); }
-void sable_enable_item(int32_t command, int32_t on) { EnableMenuItem(menu_bar, (UINT)command, MF_BYCOMMAND | (on ? MF_ENABLED : MF_GRAYED)); }
+void sable_check_item(int32_t command, int32_t on) {
+    CheckMenuItem(menu_bar, (UINT)command, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
+    controls_check(command, on);
+}
+void sable_enable_item(int32_t command, int32_t on) {
+    EnableMenuItem(menu_bar, (UINT)command, MF_BYCOMMAND | (on ? MF_ENABLED : MF_GRAYED));
+    controls_enable(command, on);
+}
+
+/// The menu bar's menus in one list, borrowed while it's open.
+void sable_show_menus(void) {
+    HMENU list = CreatePopupMenu();
+    int count = GetMenuItemCount(menu_bar);
+    for (int index = 0; index < count; index++) {
+        WCHAR title[64] = L"";
+        GetMenuStringW(menu_bar, (UINT)index, title, 64, MF_BYPOSITION);
+        AppendMenuW(list, MF_POPUP, (UINT_PTR)GetSubMenu(menu_bar, index), title);
+    }
+    RECT area;
+    GetClientRect(window, &area);
+    POINT corner = {area.right / 2 - scaled(60), scaled(56)};
+    ClientToScreen(window, &corner);
+    TrackPopupMenu(list, TPM_LEFTALIGN | TPM_TOPALIGN, corner.x, corner.y, 0, window, NULL);
+    while (count-- > 0) RemoveMenu(list, (UINT)count, MF_BYPOSITION); // or they'd be destroyed with the list
+    DestroyMenu(list);
+}
+
+void sable_lay_out(int32_t width, int32_t scroll) {
+    page_width = width;
+    scrolling = scroll;
+    if (edit) lay_out();
+}
 
 void sable_edit(int32_t action) {
-    HWND target = finding && GetFocus() == find_field ? find_field : edit;
+    HWND target = finding && GetFocus() == find_field ? find_field : page();
     switch (action) {
     case SABLE_UNDO: SendMessageW(target, EM_UNDO, 0, 0); break;
     case SABLE_REDO: if (target == edit) SendMessageW(edit, EM_REDO, 0, 0); break;
@@ -652,7 +861,7 @@ void sable_edit(int32_t action) {
 void sable_show_find(int32_t on) {
     finding = on;
     int show = on ? SW_SHOW : SW_HIDE;
-    if (!on) SetFocus(edit);
+    if (!on) focus_page();
     ShowWindow(find_label, show);
     ShowWindow(find_field, show);
     ShowWindow(find_note, show);
@@ -671,7 +880,7 @@ void sable_set_find_note(const uint16_t *text) { SetWindowTextW(find_note, (LPCW
 
 static ITextRange *range_of(int32_t start, int32_t end) {
     ITextRange *range = NULL;
-    ITextDocument_Range(document, start, end, &range);
+    ITextDocument_Range(canvas_document, start, end, &range);
     return range;
 }
 
@@ -785,6 +994,7 @@ void sable_set_zoom(int32_t percent) {
     percent = max(65, min(200, percent));
     if (percent == sable_zoom()) return;
     SendMessageW(edit, EM_SETZOOM, (WPARAM)percent, 100);
+    SendMessageW(reader, EM_SETZOOM, (WPARAM)percent, 100);
     lay_out();
 }
 
@@ -808,6 +1018,20 @@ int32_t sable_choose_file(int32_t saving, uint16_t *path, int32_t capacity) {
     dialog.lpstrDefExt = L"md";
     dialog.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | (saving ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST | OFN_HIDEREADONLY);
     return saving ? GetSaveFileNameW(&dialog) : GetOpenFileNameW(&dialog);
+}
+
+int32_t sable_choose_font(uint16_t *name) {
+    LOGFONTW chosen = {0};
+    CHOOSEFONTW dialog = {0};
+    lstrcpynW(chosen.lfFaceName, (LPCWSTR)name, LF_FACESIZE);
+    chosen.lfCharSet = DEFAULT_CHARSET;
+    dialog.lStructSize = sizeof dialog;
+    dialog.hwndOwner = window;
+    dialog.lpLogFont = &chosen;
+    dialog.Flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT | CF_NOSIZESEL | CF_NOSTYLESEL | CF_NOSCRIPTSEL | CF_NOVERTFONTS | CF_FORCEFONTEXIST;
+    if (!ChooseFontW(&dialog)) return 0;
+    lstrcpynW((LPWSTR)name, chosen.lfFaceName, LF_FACESIZE);
+    return 1;
 }
 
 uint32_t sable_write_file(const uint16_t *requested, const uint8_t *bytes, uint32_t length) {

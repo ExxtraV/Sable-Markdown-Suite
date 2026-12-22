@@ -27,6 +27,10 @@ final class SelfTest {
         look()
         focus()
         find()
+        reading()
+        toolbar()
+        settingsWindow()
+        scrolling()
         remembering()
         speed()
         note(failures == 0 ? "All checks passed." : "\(failures) checks FAILED.")
@@ -321,6 +325,97 @@ final class SelfTest {
         check(sable_find_shown() == 0, "the find bar closes")
     }
 
+    private func reading() {
+        let source = "---\nmood: grim\n---\n# One *two*\n\nSee **bold** and [a link](https://example.com), [bad](file:///c:/x).\n\n<!-- a note -->\n- item\n\n***\n\n> said\n"
+        load(source)
+        app.toggleReading()
+        let shown = String(decoding: app.reader.units, as: UTF16.self)
+        check(shown == "One two\rSee bold and a link, bad.\r•  item\r*  *  *\rsaid", "reading mode shows the words without the marks (\(shown.debugDescription))")
+        func place(_ words: String) -> Int { (shown as NSString).range(of: words).location }
+        check(app.link(at: place("a link"), open: false) && !app.link(at: place("bad"), open: false) && !app.link(at: 0, open: false), "web links work there, and links to files don't")
+        withUTF16("BOLD") { text, _ in sable_set_find_text(text) }
+        app.find(SABLE_FIND_NEXT)
+        var start: Int32 = 0, end: Int32 = 0
+        sable_page_selection(&start, &end)
+        check(Int(start) == place("bold") && end - start == 4, "Find works on the reading page")
+        Commands.run(Commands.Command.bold.rawValue, in: app)
+        app.change { $0.size = 20 }
+        app.change { $0.size = 14 }
+        app.escape()
+        check(!app.reading && text == source && sable_can_undo() == 0, "and leaving it finds the document untouched")
+
+        load((1...300).map { "Paragraph \($0) with *some* words in it." }.joined(separator: "\n\n"))
+        let line = { (position: Int32) -> String in
+            let rest = (self.text as NSString).substring(from: Int(position))
+            return String(rest.drop { $0 == "\n" }.prefix { $0 != "." })
+        }
+        sable_scroll_to_position(Int32((text as NSString).range(of: "Paragraph 150 ").location))
+        let before = sable_top_position()
+        app.toggleReading()
+        let page = String(decoding: app.reader.units.dropFirst(Int(sable_top_position())), as: UTF16.self)
+        check(page.hasPrefix("Paragraph 150 ") || page.hasPrefix("Paragraph 149 "), "reading opens at the same paragraph (\(page.prefix(14)))")
+        app.toggleReading()
+        check(sable_top_position() == before, "going straight back leaves the editor where it was")
+        app.toggleReading()
+        sable_scroll_to_position(Int32((String(decoding: app.reader.units, as: UTF16.self) as NSString).range(of: "Paragraph 40 ").location))
+        app.toggleReading()
+        check(line(sable_top_position()).hasPrefix("Paragraph 40 "), "reading on takes the editor along (\(line(sable_top_position()).prefix(14)))")
+    }
+
+    private func toolbar() {
+        load("word")
+        app.change { $0.tools = Tool.writers; $0.toolbarHides = false }
+        check(sable_bar_shown() == 1 && sable_bar_count() == Int32(Tool.writers.count + 1), "a toolbar that stays put shows its tools (\(sable_bar_count()))")
+        sable_select(0, 4)
+        sable_press_button(Commands.Command.bold.rawValue)
+        check(text == "**word**", "its buttons act on the selection (\(text.debugDescription))")
+        sable_press_button(Commands.Command.reading.rawValue)
+        sable_press_button(Commands.Command.bold.rawValue)
+        check(app.reading && text == "**word**", "and the ones that change text rest while reading")
+        sable_press_button(Commands.Command.reading.rawValue)
+        app.toggleFullScreen()
+        check(sable_bar_count() == Int32(Tool.writers.count + 3), "full screen adds the menus and the way out")
+        app.change { $0.toolbar = false }
+        check(sable_bar_count() == 2, "even with the toolbar turned off")
+        app.escape()
+        check(sable_full_screen() == 0 && sable_bar_shown() == 0, "Escape leaves full screen")
+        app.change { $0 = Settings() }
+    }
+
+    private func settingsWindow() {
+        for tab in SettingsWindow.Tab.allCases {
+            app.settingsWindow.show(tab, app.settings)
+            check(sable_settings_count() > 3, "everything in \(tab.title) settings fits (\(sable_settings_count()) buttons)")
+        }
+        app.settingsWindow.show(.look, app.settings)
+        load("Text")
+        sable_press_button(Commands.Command.larger.rawValue)
+        sable_press_button(Commands.Command.wider.rawValue)
+        check(app.settings.size == 15 && format(at: 0).size == 15 && app.settings.width == 720, "its buttons change the page at once")
+        sable_press_button(Commands.fontBase + 1)
+        check(app.settings.font == Settings.fonts[1] && sable_settings_count() > 3, "and choosing a font keeps it open")
+        sable_press_button(Commands.Command.resetStyle.rawValue)
+        check(app.settings == Settings(), "Reset puts the usual look back")
+        load("# A")
+        app.change { $0.dimMarkers = false }
+        check(format(at: 0).color == Editor.ink, "Markdown symbols can keep their full color")
+        app.change { $0 = Settings() }
+        check(format(at: 0).color != Editor.ink, "or be dimmed")
+        sable_settings_close()
+        check(sable_settings_shown() == 0, "it closes")
+    }
+
+    private func scrolling() {
+        app.change { $0.scrolling = .center }
+        load((1...60).map { "Line \($0)" }.joined(separator: "\n\n"))
+        sable_select(sable_text_length(), sable_text_length())
+        var places: [Int32] = []
+        for _ in 1...4 { type("\n\nMore"); places.append(sable_line_y(sable_text_length())) }
+        let middle = sable_page_height() / 2
+        check(places.allSatisfy { abs($0 - middle) < 60 }, "centered scrolling keeps the line being written in the middle (\(places) of \(middle * 2) px)")
+        app.change { $0 = Settings() }
+    }
+
     private func remembering() {
         Settings.path = folder.appendingPathComponent("made for it/settings.json").path
         defer { Settings.path = nil }
@@ -328,6 +423,10 @@ final class SelfTest {
         var settings = Settings()
         settings.theme = "parchment"
         settings.size = 16
+        settings.width = 600
+        settings.scrolling = .center
+        settings.tools = Tool.writers
+        settings.toolbarHides = false
         settings.window = [10, 20, 900, 700, 0]
         for index in 1...10 { settings.remember("C:\\Story \(index).md") }
         settings.remember("c:\\story 5.md")

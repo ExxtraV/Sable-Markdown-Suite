@@ -9,15 +9,43 @@ struct Settings: Codable, Equatable {
     var size = 14
     var zoom = 100
     var focus = false
+    /// The text column at 100% zoom.
+    var width = 700
+    /// Extra space between lines, in hundredths of a line.
+    var spacing = 30
+    var scrolling = Scrolling.room
+    var dimMarkers = true
+    var toolbar = true
+    var toolbarHides = true
+    var tools = Tool.minimal
     var recent: [String] = []
     /// Left, top, right, bottom, and 1 when maximized.
     var window: [Int32]?
 
     static let fonts = ["Georgia", "Cambria", "Palatino Linotype", "Calibri", "Segoe UI"]
-    static let sizes = [12, 13, 14, 16, 18, 20]
+    static let sizes = 10...30, widths = 480...880, spacings = 10...65
+
+    /// What the page does as you write.
+    enum Scrolling: String, Codable, CaseIterable {
+        case standard, room, center
+        var title: String {
+            switch self {
+            case .standard: return "Standard"
+            case .room: return "Room Past the End"
+            case .center: return "Centered"
+            }
+        }
+        var code: Int32 {
+            switch self {
+            case .standard: return SABLE_SCROLL_STANDARD
+            case .room: return SABLE_SCROLL_ROOM
+            case .center: return SABLE_SCROLL_CENTER
+            }
+        }
+    }
     static let mostRecent = 8
 
-    private enum CodingKeys: String, CodingKey { case theme, font, size, zoom, focus, recent, window }
+    private enum CodingKeys: String, CodingKey { case theme, font, size, zoom, focus, width, spacing, scrolling, dimMarkers, toolbar, toolbarHides, tools, recent, window }
 
     /// Where to keep them. Nil while testing, so a test never touches the real ones.
     nonisolated(unsafe) static var path: String?
@@ -33,10 +61,17 @@ struct Settings: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         func read<Value: Decodable>(_ key: CodingKeys) -> Value? { (try? values.decodeIfPresent(Value.self, forKey: key)) ?? nil }
         theme = read(.theme) ?? theme
-        if let name: String = read(.font), Self.fonts.contains(name) { font = name }
+        if let name: String = read(.font), !name.isEmpty, name.utf16.count < 32 { font = name }
         if let points: Int = read(.size), Self.sizes.contains(points) { size = points }
         if let percent: Int = read(.zoom), (65...200).contains(percent) { zoom = percent }
         focus = read(.focus) ?? focus
+        if let points: Int = read(.width), Self.widths.contains(points) { width = points }
+        if let hundredths: Int = read(.spacing), Self.spacings.contains(hundredths) { spacing = hundredths }
+        scrolling = read(.scrolling) ?? scrolling
+        dimMarkers = read(.dimMarkers) ?? dimMarkers
+        toolbar = read(.toolbar) ?? toolbar
+        toolbarHides = read(.toolbarHides) ?? toolbarHides
+        if let ids: [String] = read(.tools) { tools = Tool.all.map(\.id).filter(ids.contains) }
         recent = Array((read(.recent) ?? recent).prefix(Self.mostRecent))
         if let place: [Int32] = read(.window), place.count == 5, place[2] > place[0], place[3] > place[1] { window = place }
     }
@@ -55,6 +90,12 @@ struct Settings: Codable, Equatable {
         _ = withUTF16(path) { path, _ in
             data.withUnsafeBytes { sable_write_file(path, $0.bindMemory(to: UInt8.self).baseAddress, UInt32($0.count)) }
         }
+    }
+
+    /// Back to the look it came with. What's on the toolbar and how the page scrolls aren't part of that.
+    mutating func resetStyle() {
+        let usual = Settings()
+        (theme, font, size, zoom, width, spacing) = (usual.theme, usual.font, usual.size, usual.zoom, usual.width, usual.spacing)
     }
 
     mutating func remember(_ path: String) {

@@ -9,8 +9,14 @@ enum Commands {
         case undo, redo, cut, copy, paste, selectAll, find, findNext, findPrevious
         case bold, italic, strikethrough, code, link, heading, quote, bullets, numbers, tasks, sceneBreak
         case focus, fullScreen, zoomIn, zoomOut, actualSize
+        case reading, settings, style, menus, toolbar, toolbarHides, toolbarOptions, minimalTools, writersTools, everyTool
+        case otherFont, smaller, larger, narrower, wider, tighter, looser, resetStyle, dimMarkers
     }
-    private static let recentBase: Int32 = 1000, themeBase: Int32 = 1100, fontBase: Int32 = 1200, sizeBase: Int32 = 1300
+    private static let recentBase: Int32 = 1000
+    static let themeBase: Int32 = 1100, fontBase: Int32 = 1200, scrollBase: Int32 = 1300, tabBase: Int32 = 1400, toolBase: Int32 = 1500
+    /// Commands that change the text, which reading mode doesn't.
+    private static let writing: [Command] = [.undo, .redo, .cut, .paste, .bold, .italic, .strikethrough, .code, .link, .heading, .quote,
+                                             .bullets, .numbers, .tasks, .sceneBreak, .focus]
     nonisolated(unsafe) private static var recentMenu: Int32 = 0
 
     /// The themes that are only paper and ink. The others drift with light, which this version can't draw yet.
@@ -33,6 +39,8 @@ enum Commands {
         line(file)
         add(file, .save, "&Save", "Ctrl+S", key: letter("S"), control)
         add(file, .saveAs, "Save &As…", "Ctrl+Shift+S", key: letter("S"), control | shift)
+        line(file)
+        add(file, .settings, "Se&ttings…", "Ctrl+Comma", key: 0xBC, control)
         line(file)
         add(file, .exit, "E&xit")
 
@@ -65,13 +73,14 @@ enum Commands {
         add(format, .sceneBreak, "Scene B&reak", "Ctrl+Shift+L", key: letter("L"), control | shift)
 
         let view = menu("&View")
+        add(view, .reading, "&Reading Mode", "Ctrl+Shift+R", key: letter("R"), control | shift)
         add(view, .focus, "&Paragraph Focus", "Ctrl+Shift+F", key: letter("F"), control | shift)
         add(view, .fullScreen, "&Full Screen", "F11", key: 0x7A)
+        add(view, .toolbar, "Tool&bar")
         line(view)
-        let theme = menu("&Theme", in: view), font = menu("F&ont", in: view), size = menu("Text &Size", in: view)
+        let theme = menu("&Theme", in: view)
         for (index, spec) in themes.enumerated() { item(theme, themeBase + Int32(index), spec.name) }
-        for (index, name) in Settings.fonts.enumerated() { item(font, fontBase + Int32(index), name) }
-        for (index, points) in Settings.sizes.enumerated() { item(size, sizeBase + Int32(index), "\(points)") }
+        add(view, .style, "&Writing Style…")
         line(view)
         add(view, .zoomIn, "Zoom &In", "Ctrl+Plus")
         add(view, .zoomOut, "Zoom &Out", "Ctrl+Minus")
@@ -97,12 +106,41 @@ enum Commands {
         sable_check_item(Command.focus.rawValue, settings.focus ? 1 : 0)
         for (index, spec) in themes.enumerated() { sable_check_item(themeBase + Int32(index), spec.id == settings.theme ? 1 : 0) }
         for (index, name) in Settings.fonts.enumerated() { sable_check_item(fontBase + Int32(index), name == settings.font ? 1 : 0) }
-        for (index, points) in Settings.sizes.enumerated() { sable_check_item(sizeBase + Int32(index), points == settings.size ? 1 : 0) }
+        for (index, kind) in Settings.Scrolling.allCases.enumerated() { sable_check_item(scrollBase + Int32(index), kind == settings.scrolling ? 1 : 0) }
+        for (index, tool) in Tool.all.enumerated() { sable_check_item(toolBase + Int32(index), settings.tools.contains(tool.id) ? 1 : 0) }
+        func mark(_ command: Command, _ on: Bool) { sable_check_item(command.rawValue, on ? 1 : 0) }
+        mark(.otherFont, !Settings.fonts.contains(settings.font))
+        mark(.dimMarkers, settings.dimMarkers)
+        mark(.toolbar, settings.toolbar)
+        mark(.toolbarHides, settings.toolbarHides)
+        mark(.minimalTools, settings.tools == Tool.minimal)
+        mark(.writersTools, settings.tools == Tool.writers)
+        mark(.everyTool, settings.tools.count == Tool.all.count)
+        func allow(_ command: Command, _ on: Bool) { sable_enable_item(command.rawValue, on ? 1 : 0) }
+        allow(.smaller, settings.size > Settings.sizes.lowerBound)
+        allow(.larger, settings.size < Settings.sizes.upperBound)
+        allow(.narrower, settings.width > Settings.widths.lowerBound)
+        allow(.wider, settings.width < Settings.widths.upperBound)
+        allow(.tighter, settings.spacing > Settings.spacings.lowerBound)
+        allow(.looser, settings.spacing < Settings.spacings.upperBound)
+        allow(.toolbarHides, settings.toolbar)
+    }
+
+    static func showReading(_ on: Bool) {
+        sable_check_item(Command.reading.rawValue, on ? 1 : 0)
+        for command in writing { sable_enable_item(command.rawValue, on ? 0 : 1) }
     }
 
     static func run(_ id: Int32, in app: App) {
         switch id {
-        case sizeBase..<(sizeBase + Int32(Settings.sizes.count)): app.change { $0.size = Settings.sizes[Int(id - sizeBase)] }
+        case scrollBase..<(scrollBase + Int32(Settings.Scrolling.allCases.count)): app.change { $0.scrolling = Settings.Scrolling.allCases[Int(id - scrollBase)] }
+        case tabBase..<(tabBase + Int32(SettingsWindow.Tab.allCases.count)): app.settingsWindow.show(SettingsWindow.Tab(rawValue: id - tabBase)!, app.settings)
+        case toolBase..<(toolBase + Int32(Tool.all.count)):
+            let tool = Tool.all[Int(id - toolBase)].id
+            app.change { settings in
+                let had = settings.tools.contains(tool)
+                settings.tools = Tool.all.map(\.id).filter { $0 == tool ? !had : settings.tools.contains($0) }
+            }
         case fontBase..<(fontBase + Int32(Settings.fonts.count)): app.change { $0.font = Settings.fonts[Int(id - fontBase)] }
         case themeBase..<(themeBase + Int32(themes.count)): app.change { $0.theme = themes[Int(id - themeBase)].id }
         case recentBase..<(recentBase + Int32(Settings.mostRecent)): app.openRecent(Int(id - recentBase))
@@ -141,10 +179,27 @@ enum Commands {
         case .tasks: apply { MarkdownEditing.toggleLine(.task, in: $0, selection: $1) }
         case .sceneBreak: apply { MarkdownEditing.horizontalRule(in: $0, selection: $1) }
         case .focus: app.change { $0.focus.toggle() }
-        case .fullScreen: sable_set_full_screen(sable_full_screen() == 0 ? 1 : 0)
+        case .fullScreen: app.toggleFullScreen()
+        case .reading: app.toggleReading()
+        case .settings, .style: app.settingsWindow.show(.look, app.settings)
+        case .toolbarOptions: app.settingsWindow.show(.toolbar, app.settings)
+        case .menus: sable_show_menus()
+        case .toolbar: app.change { $0.toolbar.toggle() }
+        case .toolbarHides: app.change { $0.toolbarHides.toggle() }
+        case .minimalTools: app.change { $0.tools = Tool.minimal }
+        case .writersTools: app.change { $0.tools = Tool.writers }
+        case .everyTool: app.change { $0.tools = Tool.all.map(\.id) }
+        case .otherFont: app.chooseFont()
+        case .smaller, .larger: app.change { $0.size = step($0.size, command == .larger ? 1 : -1, within: Settings.sizes) }
+        case .narrower, .wider: app.change { $0.width = step($0.width, command == .wider ? 20 : -20, within: Settings.widths) }
+        case .tighter, .looser: app.change { $0.spacing = step($0.spacing, command == .looser ? 5 : -5, within: Settings.spacings) }
+        case .resetStyle: app.change { $0.resetStyle() }
+        case .dimMarkers: app.change { $0.dimMarkers.toggle() }
         case .zoomIn: sable_set_zoom(sable_zoom() + 5)
         case .zoomOut: sable_set_zoom(sable_zoom() - 5)
         case .actualSize: sable_set_zoom(100)
         }
     }
+
+    private static func step(_ value: Int, _ by: Int, within range: ClosedRange<Int>) -> Int { min(range.upperBound, max(range.lowerBound, value + by)) }
 }

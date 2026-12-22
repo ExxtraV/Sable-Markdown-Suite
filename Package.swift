@@ -10,7 +10,7 @@ var windowsTargets: [Target] = [
     // The editor test: a bare window over Win32's RichEdit, with QuillCore doing the Markdown.
     .target(name: "CSableWin", path: "Windows/CSableWin", linkerSettings: [
         .linkedLibrary("user32"), .linkedLibrary("gdi32"), .linkedLibrary("ole32"), .linkedLibrary("oleaut32"),
-        .linkedLibrary("comdlg32"), .linkedLibrary("comctl32"), .linkedLibrary("dwmapi"), .linkedLibrary("uxtheme"), .linkedLibrary("uuid")
+        .linkedLibrary("comdlg32"), .linkedLibrary("comctl32"), .linkedLibrary("dwmapi"), .linkedLibrary("uxtheme"), .linkedLibrary("shell32"), .linkedLibrary("uuid")
     ]),
     .executableTarget(name: "SableWin", dependencies: ["CSableWin", "QuillCore"], path: "Windows/SableWin",
         // A window, not a console program.

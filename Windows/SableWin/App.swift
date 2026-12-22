@@ -5,6 +5,9 @@ import QuillCore
 /// The open document and what the File menu does with it.
 final class App {
     let editor = Editor()
+    let reader = Reader()
+    let settingsWindow = SettingsWindow()
+    private(set) var reading = false
     var settings = Settings()
     private var file: TextFile?
     private var matches: [NSRange] = []
@@ -15,7 +18,22 @@ final class App {
 
     private var name: String { file.map { URL(fileURLWithPath: $0.path).lastPathComponent } ?? "Untitled" }
 
-    func showSample() { show(sampleText) }
+    /// The sample page, dressed for one of the checks' pictures.
+    func showSample(as scene: String) {
+        show(sampleText)
+        switch scene {
+        case "look", "writing", "toolbar":
+            change { $0.tools = Tool.writers; $0.toolbarHides = false }
+            settingsWindow.show(scene == "look" ? .look : scene == "writing" ? .writing : .toolbar, settings)
+        case "light":
+            change { $0.theme = "parchment"; $0.tools = Tool.all.map(\.id); $0.toolbarHides = false }
+            settingsWindow.show(.look, settings)
+        case "reading":
+            toggleFullScreen()
+            toggleReading()
+        default: break
+        }
+    }
     func startEmpty() { show("") }
 
     private func show(_ text: String) {
@@ -47,13 +65,14 @@ final class App {
         sable_set_read_only(0)
         showsEdited = false
         showTitle()
+        if reading { reader.refresh(saved) }
     }
 
     private func showTitle() {
         withUTF16("\(showsEdited ? "• " : "")\(name)\(readOnly ? " (read only)" : "") · Sable Lightweight") { title, _ in sable_set_title(title) }
     }
 
-    var canWrite: Bool { !readOnly }
+    var canWrite: Bool { !readOnly && !reading }
     var edited: Bool { !readOnly && editor.editorText != saved }
 
     func changed() {
@@ -100,7 +119,11 @@ final class App {
         openAndRemember(settings.recent[index])
     }
 
-    func new() { if mayDiscard() { startEmpty() } }
+    func new() {
+        guard mayDiscard() else { return }
+        if reading { toggleReading() }
+        startEmpty()
+    }
 
     /// Another program may have changed the file while this window was in the background. With nothing unsaved here, the
     /// new version simply appears; otherwise saving asks first.
@@ -118,8 +141,12 @@ final class App {
     func applyLook() {
         Editor.theme = ThemePalette.named(settings.theme)
         Editor.bodySize = Float(settings.size)
+        Editor.lineSpacing = Float(settings.spacing) / 100
+        Editor.dimsMarkers = settings.dimMarkers
         withLook { look in var look = look; sable_set_look(&look) }
         if editor.focusing != settings.focus { editor.focusing = settings.focus } else { editor.restyleAll() }
+        if reading { reader.refresh(editor.editorText) }
+        Tool.show(settings)
         Commands.check(settings)
     }
 
@@ -132,9 +159,50 @@ final class App {
     }
 
     func change(_ body: (inout Settings) -> Void) {
+        let old = settings
+        settings.zoom = Int(sable_zoom())
         body(&settings)
+        sable_set_zoom(Int32(settings.zoom))
         applyLook()
+        settingsWindow.update(settings, from: old)
         settings.save()
+    }
+
+    func chooseFont() {
+        var name = Array(settings.font.utf16) + [0]
+        name += [UInt16](repeating: 0, count: 32 - min(32, name.count))
+        guard sable_choose_font(&name) != 0 else { return }
+        let chosen = String(decoding: name.prefix { $0 != 0 }, as: UTF16.self)
+        if !chosen.isEmpty { change { $0.font = chosen } }
+    }
+
+    // MARK: Reading and full screen
+
+    func toggleReading() {
+        reading.toggle()
+        if reading { reader.open(editor.editorText) } else { reader.close() }
+        Commands.showReading(reading)
+        if sable_find_shown() != 0 { withUTF16("") { text, _ in sable_set_find_note(text) } }
+    }
+
+    /// Nonzero when there is a link at that place on the reading page.
+    func link(at position: Int, open: Bool) -> Bool {
+        guard let address = reader.link(at: position) else { return false }
+        if open { withUTF16(address) { address, _ in sable_open_link(address) } }
+        return true
+    }
+
+    func toggleFullScreen() {
+        sable_set_full_screen(sable_full_screen() == 0 ? 1 : 0)
+        Tool.show(settings)
+        sable_check_item(Commands.Command.fullScreen.rawValue, sable_full_screen())
+    }
+
+    /// Escape steps out of one thing at a time.
+    func escape() {
+        if sable_find_shown() != 0 { find(SABLE_FIND_CLOSE) }
+        else if reading { toggleReading() }
+        else if sable_full_screen() != 0 { toggleFullScreen() }
     }
 
     // MARK: Find
@@ -144,20 +212,21 @@ final class App {
         var buffer = [UInt16](repeating: 0, count: 1024)
         let count = Int(sable_find_text(&buffer, Int32(buffer.count)))
         let query = String(decoding: buffer.prefix(count), as: UTF16.self)
-        matches = editor.matches(of: query)
+        matches = reading ? Editor.matches(of: query, in: reader.units) : editor.matches(of: query)
         guard !matches.isEmpty else {
             withUTF16(query.isEmpty ? "" : "Not found") { text, _ in sable_set_find_note(text) }
             return
         }
         var start: Int32 = 0, end: Int32 = 0
-        sable_get_selection(&start, &end)
+        if reading { sable_page_selection(&start, &end) } else { sable_get_selection(&start, &end) }
         let index: Int
         switch action {
         case SABLE_FIND_PREVIOUS: index = matches.lastIndex { $0.location < Int(start) } ?? matches.count - 1
         case SABLE_FIND_NEXT: index = matches.firstIndex { $0.location >= Int(start == end ? start : start + 1) } ?? 0
         default: index = matches.firstIndex { $0.location >= Int(start) } ?? 0
         }
-        sable_select(Int32(matches[index].location), Int32(NSMaxRange(matches[index])))
+        let place = matches[index]
+        if reading { sable_page_select(Int32(place.location), Int32(NSMaxRange(place))) } else { sable_select(Int32(place.location), Int32(NSMaxRange(place))) }
         withUTF16("\(index + 1) of \(matches.count)") { text, _ in sable_set_find_note(text) }
     }
 
