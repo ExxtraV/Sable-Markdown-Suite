@@ -104,7 +104,7 @@ final class SelfTest {
     }
 
     private func cursor() {
-        for strategy in 0...4 {
+        for strategy in 0...3 {
             sable_set_cursor_probe(Int32(strategy))
             var worst: Int32 = 0, heights: [Int32] = []
             for start in ["", "Before.\n\n", "Some words"] {
@@ -123,6 +123,18 @@ final class SelfTest {
             sable_select(6, 6)
             type(" two words")
             sable_undo()
+            let plainUndo = text
+            load("")
+            type("# A wide header")
+            sable_undo()
+            let headerUndo = text
+            load("Some words")
+            sable_select(0, 0)
+            type("# ")
+            var tail: Int32 = 0, tall: Int32 = 0
+            sable_select(12, 12)
+            sable_read_cursor(&tail, &tall)
+            note("cursor strategy \(strategy): a click gives height \(tall); undoing a header leaves \(headerUndo.debugDescription), a sentence \(plainUndo.debugDescription)")
             note("cursor strategy \(strategy): off by at most \(worst) px, heights \(heights), one undo leaves \(text.debugDescription)")
         }
         sable_set_cursor_probe(0)

@@ -52,31 +52,45 @@ static void lay_out(void) {
 
 static void paste_plain(void) { SendMessageW(edit, EM_PASTESPECIAL, CF_UNICODETEXT, 0); }
 
-// RichEdit places the cursor from the line as it was before the styling changed it, so it has to be told to look again.
+static float size_of(ITextRange *range) {
+    ITextFont *font = NULL;
+    float size = 0;
+    if (range && SUCCEEDED(ITextRange_GetFont(range, &font)) && font) {
+        ITextFont_GetSize(font, &size);
+        ITextFont_Release(font);
+    }
+    return size;
+}
+
+// RichEdit places the cursor from the line as it was before the styling changed it, and keeps the size it had for the next
+// character, so it has to be told to look again. Going through the selection object keeps typing in one undo step.
 static void place_cursor(void) {
     CHARRANGE range;
     SendMessageW(edit, EM_EXGETSEL, 0, (LPARAM)&range);
-    if (range.cpMin != range.cpMax || GetFocus() != edit) return;
-    if (probe == 1) SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&range);
-    if (probe == 2) {
-        ITextSelection *selection = NULL;
-        ITextDocument_GetSelection(document, &selection);
-        if (selection) {
-            ITextSelection_SetRange(selection, range.cpMin, range.cpMin);
-            ITextSelection_ScrollIntoView(selection, tomStart);
-            ITextSelection_Release(selection);
+    if (range.cpMin != range.cpMax || GetFocus() != edit || probe == 0) return;
+    ITextSelection *selection = NULL;
+    ITextDocument_GetSelection(document, &selection);
+    if (!selection) return;
+    ITextRange *before = NULL;
+    if (range.cpMin > 0) ITextDocument_Range(document, range.cpMin - 1, range.cpMin, &before);
+    long character = 13;
+    if (before) ITextRange_GetChar(before, &character);
+    float wanted = size_of(before), current = size_of((ITextRange *)selection);
+    int stale = character != 13 && wanted > 0 && wanted != current;
+    if (probe == 2 || (probe == 1 && stale)) {
+        ITextSelection_SetRange(selection, range.cpMin - 1, range.cpMin - 1);
+    }
+    ITextSelection_SetRange(selection, range.cpMin, range.cpMin);
+    if (probe == 3 && stale) {
+        ITextFont *font = NULL;
+        ITextSelection_GetFont(selection, &font);
+        if (font) {
+            ITextFont_SetSize(font, wanted);
+            ITextFont_Release(font);
         }
     }
-    if (probe == 3) {
-        int32_t other = range.cpMin > 0 ? range.cpMin - 1 : range.cpMin + 1;
-        CHARRANGE beside = {other, other};
-        SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&beside);
-        SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&range);
-    }
-    if (probe == 4) {
-        DefSubclassProc(edit, WM_KILLFOCUS, 0, 0);
-        DefSubclassProc(edit, WM_SETFOCUS, 0, 0);
-    }
+    if (before) ITextRange_Release(before);
+    ITextSelection_Release(selection);
 }
 
 static LRESULT handle(HWND view, UINT message, WPARAM wide, LPARAM data);
