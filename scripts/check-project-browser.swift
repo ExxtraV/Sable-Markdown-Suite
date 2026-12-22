@@ -59,11 +59,11 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         let fifth = act.appendingPathComponent("Chapter 5.md"), sixth = act.appendingPathComponent("Chapter 6.md")
         precondition(browser.isChapter(fifth) && !browser.isChapter(act) && browser.chapterPath(of: fifth) == "Act One/Chapter 5.md" && browser.chapterPath(of: manuscript) == nil)
         try browser.moveChapter(sixth, to: 0)
-        precondition(browser.chapterNames(in: act) == ["Chapter 6.md", "Chapter 5.md"] && browser.project?.chapterOrder == ["Act One/Chapter 6.md", "Act One/Chapter 5.md", "Chapter 1.md"], "\(browser.project?.chapterOrder ?? [])")
-        try browser.moveChapter(manuscript.appendingPathComponent("Chapter 1.md"), to: 0)
-        precondition(browser.project?.chapterOrder == ["Chapter 1.md", "Act One/Chapter 6.md", "Act One/Chapter 5.md"], "The folder keeps its own order when something beside it moves")
+        precondition(browser.chapterNames(in: act) == ["Chapter 6.md", "Chapter 5.md"] && browser.project?.chapterOrder == ["Chapter 1.md", "Act One/Chapter 6.md", "Act One/Chapter 5.md"], "\(browser.project?.chapterOrder ?? [])")
+        try browser.moveChapter(manuscript.appendingPathComponent("Chapter 1.md"), to: 1)
+        precondition(browser.project?.chapterOrder == ["Act One/Chapter 6.md", "Act One/Chapter 5.md", "Chapter 1.md"], "The folder keeps its own order when something beside it moves")
         let part = try browser.rename(BrowserEntry(url: act, isDirectory: true), to: "Part One")
-        precondition(browser.project?.chapterOrder == ["Chapter 1.md", "Part One/Chapter 6.md", "Part One/Chapter 5.md"], "Renaming the folder keeps its chapters' places")
+        precondition(browser.project?.chapterOrder == ["Part One/Chapter 6.md", "Part One/Chapter 5.md", "Chapter 1.md"], "Renaming the folder keeps its chapters' places")
         try fm.removeItem(at: part)
         var untouched = FictionProject.load(project)!
         untouched.chapterOrder = nil

@@ -506,8 +506,8 @@ enum ManuscriptStats {
     // MARK: Chapters in folders
 
     /// Paths inside Manuscript in reading order. What a folder holds always stays together, and a folder sits where the
-    /// saved order first mentions it or anything in it. Whatever the order doesn't mention follows in natural order, so
-    /// with no folders this is exactly `orderedNames`.
+    /// saved order first mentions it or anything in it. Whatever the order doesn't mention follows in natural order,
+    /// files before folders, so a first "Act One" doesn't jump above the chapters already there.
     static func arranged(_ paths: [String], order: [String]?) -> [String] {
         // The best place given to each path, and to every folder on the way down to it.
         var rank: [String: Int] = [:]
@@ -527,7 +527,9 @@ enum ManuscriptStats {
                 case let (left?, right?) where left != right: return left < right
                 case (_?, nil): return true
                 case (nil, _?): return false
-                default: return a.localizedStandardCompare(b) == .orderedAscending
+                default:
+                    let fileFirst = isChapterFile(a)
+                    return fileFirst == isChapterFile(b) ? a.localizedStandardCompare(b) == .orderedAscending : fileFirst
                 }
             }
             return keys.flatMap { key -> [String] in
@@ -538,6 +540,7 @@ enum ManuscriptStats {
         return arrange(Array(Set(paths)), under: "")
     }
 
+    private static func isChapterFile(_ path: String) -> Bool { fileExtensions.contains((path as NSString).pathExtension.lowercased()) }
     private static func parent(of path: String) -> String { (path as NSString).deletingLastPathComponent }
 
     /// The chapters and folders beside `path` in the same folder, itself included, in reading order.

@@ -282,7 +282,7 @@ import Foundation
         // Chapters in folders: a folder's chapters always stay together, in its place in the order
         let nested = ["Prologue.md", "Act Two/Chapter 4.md", "Act One/Chapter 10.md", "Act One/Chapter 2.md"]
         precondition(ManuscriptStats.arranged(chapterNames, order: ["Epilogue.md", "Gone.md", "Chapter 2.md"]) == ManuscriptStats.orderedNames(chapterNames, order: ["Epilogue.md", "Gone.md", "Chapter 2.md"]), "With no folders nothing is different")
-        precondition(ManuscriptStats.arranged(nested, order: nil) == ["Act One/Chapter 2.md", "Act One/Chapter 10.md", "Act Two/Chapter 4.md", "Prologue.md"], "Natural order, folder by folder")
+        precondition(ManuscriptStats.arranged(nested, order: nil) == ["Prologue.md", "Act One/Chapter 2.md", "Act One/Chapter 10.md", "Act Two/Chapter 4.md"], "Loose chapters first, then folder by folder, in natural order")
         let acts = ManuscriptStats.arranged(nested, order: ["Prologue.md", "Act Two/Chapter 4.md", "Act One/Chapter 10.md"])
         precondition(acts == ["Prologue.md", "Act Two/Chapter 4.md", "Act One/Chapter 10.md", "Act One/Chapter 2.md"], "\(acts)")
         precondition(ManuscriptStats.arranged(nested, order: ["Act One/Chapter 2.md", "Prologue.md", "Act One/Chapter 10.md"]) == ["Act One/Chapter 2.md", "Act One/Chapter 10.md", "Prologue.md", "Act Two/Chapter 4.md"], "A folder is never split around another chapter")
