@@ -1021,6 +1021,8 @@ int32_t sable_line_start(int32_t position) {
     return (int32_t)SendMessageW(edit, EM_LINEINDEX, (WPARAM)SendMessageW(edit, EM_EXLINEFROMCHAR, 0, position), 0);
 }
 int32_t sable_next_line(int32_t position) {
+    // Below the window RichEdit puts off breaking lines until something there is asked for, and says there are no more.
+    line_top(min(position + 500, sable_text_length()));
     LRESULT line = SendMessageW(edit, EM_EXLINEFROMCHAR, 0, position);
     int32_t next = (int32_t)SendMessageW(edit, EM_LINEINDEX, (WPARAM)(line + 1), 0);
     return next > position ? next : sable_text_length();
