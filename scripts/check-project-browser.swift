@@ -62,6 +62,17 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         precondition(browser.chapterNames(in: act) == ["Chapter 6.md", "Chapter 5.md"] && browser.project?.chapterOrder == ["Chapter 1.md", "Act One/Chapter 6.md", "Act One/Chapter 5.md"], "\(browser.project?.chapterOrder ?? [])")
         try browser.moveChapter(manuscript.appendingPathComponent("Chapter 1.md"), to: 1)
         precondition(browser.project?.chapterOrder == ["Act One/Chapter 6.md", "Act One/Chapter 5.md", "Chapter 1.md"], "The folder keeps its own order when something beside it moves")
+        // Putting a chapter in an act moves its file there; taking it out moves it back
+        let loner = manuscript.appendingPathComponent("Chapter 1.md")
+        try browser.placeChapter(loner, in: "Act One", at: 0)
+        precondition(!fm.fileExists(atPath: loner.path) && fm.fileExists(atPath: act.appendingPathComponent("Chapter 1.md").path))
+        precondition(browser.project?.chapterOrder == ["Act One/Chapter 1.md", "Act One/Chapter 6.md", "Act One/Chapter 5.md"], "\(browser.project?.chapterOrder ?? [])")
+        try "taken".write(to: loner, atomically: true, encoding: .utf8)
+        do { try browser.placeChapter(act.appendingPathComponent("Chapter 1.md"), in: ""); preconditionFailure("A taken name is refused") } catch FolderMoveError.exists {}
+        precondition(browser.project?.chapterOrder?.first == "Act One/Chapter 1.md", "A refused move leaves the order alone")
+        try fm.removeItem(at: loner)
+        try browser.placeChapter(act.appendingPathComponent("Chapter 1.md"), in: "")
+        precondition(fm.fileExists(atPath: loner.path) && browser.project?.chapterOrder == ["Act One/Chapter 6.md", "Act One/Chapter 5.md", "Chapter 1.md"])
         let part = try browser.rename(BrowserEntry(url: act, isDirectory: true), to: "Part One")
         precondition(browser.project?.chapterOrder == ["Part One/Chapter 6.md", "Part One/Chapter 5.md", "Chapter 1.md"], "Renaming the folder keeps its chapters' places")
         try fm.removeItem(at: part)

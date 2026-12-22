@@ -897,7 +897,7 @@ final class FolderBrowser: ObservableObject {
         let order = ManuscriptStats.moved(beside, url.lastPathComponent, to: beside[min(max(0, index), beside.count - 1)])
         guard order != beside else { return }
         // Everything already arranged, with this folder's part written out again in its new order.
-        let everything = ManuscriptStats.load(folder: manuscriptURL, order: project?.chapterOrder).map(\.path)
+        let everything = ManuscriptStats.paths(in: manuscriptURL, order: project?.chapterOrder)
         let known = everything.filter { !$0.hasPrefix(prefix) }
         let start = everything.firstIndex { $0.hasPrefix(prefix) } ?? known.count
         let block = order.flatMap { name -> [String] in
@@ -906,6 +906,14 @@ final class FolderBrowser: ObservableObject {
         }
         try setChapterOrder(Array(known.prefix(start)) + block + Array(known.dropFirst(start)))
         reload()
+    }
+
+    /// Moves a chapter's file into a folder inside Manuscript (empty for the top), at `index` among what is there or last.
+    func placeChapter(_ url: URL, in folder: String, at index: Int? = nil) throws {
+        guard let manuscriptURL, let path = chapterPath(of: url) else { return }
+        let order = ManuscriptStats.placing(path, in: folder, at: index, in: ManuscriptStats.paths(in: manuscriptURL, order: project?.chapterOrder))
+        try move([url], into: folder.isEmpty ? manuscriptURL : manuscriptURL.appendingPathComponent(folder, isDirectory: true))
+        try setChapterOrder(order)
     }
 
     /// Creates a file or folder and refreshes whichever list is showing it.

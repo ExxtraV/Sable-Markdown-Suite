@@ -292,6 +292,15 @@ import Foundation
         precondition(ManuscriptStats.moving("Prologue.md", to: .max, in: acts).last == "Prologue.md" && ManuscriptStats.moving("Prologue.md", to: -1, in: acts) == acts && ManuscriptStats.moving("Gone.md", to: 0, in: acts) == acts, "Past either end stops at it")
         precondition(ManuscriptStats.renaming("Act One", to: "Part 1", in: ["Act One/a.md", "Act One.md", "Act Onerous/b.md"]) == ["Part 1/a.md", "Act One.md", "Act Onerous/b.md"], "Only that folder's chapters follow its new name")
 
+        // A chapter moving into another act, and an act emptied by it
+        precondition(ManuscriptStats.placing("Prologue.md", in: "Act One", in: acts) == ["Act Two/Chapter 4.md", "Act One/Chapter 10.md", "Act One/Chapter 2.md", "Act One/Prologue.md"], "Last in the act")
+        precondition(ManuscriptStats.placing("Prologue.md", in: "Act One", at: 0, in: acts) == ["Act Two/Chapter 4.md", "Act One/Prologue.md", "Act One/Chapter 10.md", "Act One/Chapter 2.md"], "Or where it was dropped")
+        let emptied = ManuscriptStats.placing("Act Two/Chapter 4.md", in: "", at: 0, in: acts)
+        precondition(emptied == ["Chapter 4.md", "Prologue.md", "Act Two", "Act One/Chapter 10.md", "Act One/Chapter 2.md"], "An act with nothing left keeps its place: \(emptied)")
+        precondition(ManuscriptStats.placing("Chapter 4.md", in: "Act Two", in: emptied) == acts && ManuscriptStats.placing("Prologue.md", in: "", in: acts) == acts, "And fills again")
+        precondition(ManuscriptStats.nextActName(after: []) == "Act One" && ManuscriptStats.nextActName(after: ["Act One", "Act Two", "Cuts"]) == "Act Three")
+        precondition(ManuscriptStats.nextActName(after: ["Part 1", "Part 2"]) == "Part 3" && ManuscriptStats.nextActName(after: ["Act Ten"]) == "Act 11", "Counted the way the writer counts")
+
         // What a chapter is called in the list
         precondition(ManuscriptStats.label(heading: "Chapter 2: Low Tide", fileTitle: "Chapter 2", position: 2) == "Low Tide")
         precondition(ManuscriptStats.label(heading: "Chapter 12: Low Tide", fileTitle: "x", position: 1) == "Chapter 12: Low Tide" && ManuscriptStats.label(heading: "Chapter 2", fileTitle: "x", position: 2) == "Chapter 2", "A number that disagrees, or stands alone, stays")
@@ -323,6 +332,10 @@ import Foundation
         try "no".write(to: manuscript.appendingPathComponent(".hidden/Chapter 90.md"), atomically: true, encoding: .utf8)
         let deep = ManuscriptStats.load(folder: manuscript, order: ["Chapter 2.md", "Act One/Chapter 7.md"])
         precondition(deep.map(\.path) == ["Chapter 2.md", "Act One/Chapter 7.md", "Chapter 1.md"], "\(deep.map(\.path))")
+        try fm.createDirectory(at: manuscript.appendingPathComponent("Act Two/Night"), withIntermediateDirectories: true)
+        let listed = ManuscriptStats.paths(in: manuscript, order: ["Act Two", "Chapter 2.md"])
+        precondition(listed == ["Act Two/Night", "Chapter 2.md", "Chapter 1.md", "Act One/Chapter 7.md", "Deleted Scenes"], "Folders without chapters are listed too: \(listed)")
+        try fm.removeItem(at: manuscript.appendingPathComponent("Act Two"))
         precondition(deep[1].folder == "Act One" && deep[1].heading == "Three" && deep[1].words == 2 && deep[0].folder.isEmpty)
         precondition(FictionProject.nextChapterName(in: project) == "Chapter 8", "Numbering counts chapters in folders")
         try fm.removeItem(at: actOne)

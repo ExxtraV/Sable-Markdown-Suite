@@ -246,28 +246,34 @@ struct SidebarOptions: View {
 @MainActor
 final class ManuscriptModel: ObservableObject {
     @Published private(set) var chapters: [ChapterStat] = []
+    /// The chapters' paths and any folders still without chapters, in reading order.
+    @Published private(set) var paths: [String] = []
     private var task: Task<Void, Never>?
 
     func reload(folder: URL, order: [String]?) {
         let previous = chapters
         task?.cancel()
         task = Task {
-            let loaded = await Task.detached(priority: .utility) { ManuscriptStats.load(folder: folder, order: order, reusing: previous) }.value
-            guard !Task.isCancelled, loaded != chapters else { return }
-            chapters = loaded
+            let (loaded, found) = await Task.detached(priority: .utility) {
+                (ManuscriptStats.load(folder: folder, order: order, reusing: previous), ManuscriptStats.paths(in: folder, order: order))
+            }.value
+            guard !Task.isCancelled else { return }
+            if loaded != chapters { chapters = loaded }
+            if found != paths { paths = found }
         }
     }
 
     /// Shows a new order immediately, before the next reload confirms it.
-    func apply(order names: [String]) {
+    func apply(order: [String]) {
         let byPath = Dictionary(chapters.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        chapters = names.compactMap { byPath[$0] }
+        chapters = order.compactMap { byPath[$0] }
+        paths = order
     }
 }
 
 /// The manuscript and nothing else: the project's name, its words, and every chapter in reading order, with the open
-/// chapter's headings beneath it. Chapters can be dragged into a new order, which is saved in the project without
-/// touching the files.
+/// chapter's headings beneath it. Chapters and acts can be dragged into a new order, which is saved in the project without
+/// touching the files. Only dropping a chapter into another act moves its file, into that act's folder.
 private struct ManuscriptTab: View {
     @EnvironmentObject private var browser: FolderBrowser
     let currentURL: URL?
@@ -280,9 +286,15 @@ private struct ManuscriptTab: View {
     @State private var searching = false
     @State private var showGoal = false
     @State private var goalText = ""
-    @State private var targetedID: URL?
+    @State private var targeted: String?
+    /// The chapter or act the arrow keys are on.
+    @State private var focusedPath: String?
+    @State private var namingAct = false
+    /// The act being renamed, or nil when the name is for a new one.
+    @State private var renamedAct: String?
+    @State private var actName = ""
     @State private var problem: String?
-    @FocusState private var focusedChapter: URL?
+    @FocusState private var listFocused: Bool
     @FocusState private var searchFocused: Bool
     private let poll = Timer.publish(every: 3, tolerance: 0.6, on: .main, in: .common).autoconnect()
 
@@ -296,7 +308,7 @@ private struct ManuscriptTab: View {
     }
     private var total: Int { model.chapters.reduce(0) { $0 + words($1) } }
     private var goal: Int? { browser.project?.wordGoal }
-    private var paths: [String] { model.chapters.map(\.path) }
+    private var paths: [String] { model.paths }
     /// A file of the project that's open but isn't a chapter: a card, an outline, a note.
     private var openElsewhere: URL? {
         guard let currentURL, browser.isInProject(currentURL), browser.chapterPath(of: currentURL) == nil else { return nil }
@@ -308,18 +320,35 @@ private struct ManuscriptTab: View {
         let chapter: ChapterStat
         let number: Int
         let label: String
-        /// The folder to name above this row, when it is the first one from that folder.
-        let folder: String?
         var id: URL { chapter.id }
     }
-    private var rows: [Row] {
-        var last = ""
-        return model.chapters.enumerated().compactMap { index, chapter in
-            let name = label(chapter, number: index + 1)
-            guard search.isEmpty || name.localizedCaseInsensitiveContains(search) || chapter.title.localizedCaseInsensitiveContains(search) else { return nil }
-            defer { last = chapter.folder }
-            return Row(chapter: chapter, number: index + 1, label: name, folder: chapter.folder != last && !chapter.folder.isEmpty ? chapter.folder : nil)
+    /// A line of the list: an act's name, a chapter, or the invitation under an act with no chapters yet.
+    private enum Line: Identifiable {
+        /// `first` is the chapter after the name, which tells apart two mentions of one act (around a folder inside it).
+        case act(String, first: String), chapter(Row), empty(String)
+        var id: String {
+            switch self { case let .act(path, first): return "act " + path + " " + first; case let .chapter(row): return "chapter " + row.chapter.path; case let .empty(path): return "empty " + path }
         }
+        /// What the arrow keys stop on.
+        var path: String? {
+            switch self { case let .act(path, _): return path; case let .chapter(row): return row.chapter.path; case .empty: return nil }
+        }
+    }
+    private var lines: [Line] {
+        let chapters = Dictionary(model.chapters.enumerated().map { ($0.element.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var last = "", list: [Line] = []
+        for path in model.paths {
+            guard let (index, chapter) = chapters[path] else {
+                if search.isEmpty, !ManuscriptStats.isChapterFile(path) { list += [.act(path, first: ""), .empty(path)]; last = path }
+                continue
+            }
+            let name = label(chapter, number: index + 1)
+            guard search.isEmpty || name.localizedCaseInsensitiveContains(search) || chapter.title.localizedCaseInsensitiveContains(search) else { continue }
+            if chapter.folder != last, !chapter.folder.isEmpty { list.append(.act(chapter.folder, first: path)) }
+            last = chapter.folder
+            list.append(.chapter(Row(chapter: chapter, number: index + 1, label: name)))
+        }
+        return list
     }
 
     var body: some View {
@@ -330,29 +359,30 @@ private struct ManuscriptTab: View {
                     .onExitCommand(perform: endSearch).accessibilityLabel("Search chapters")
             }
             if let openElsewhere { openFile(openElsewhere) }
-            let shown = rows
-            if model.chapters.isEmpty {
-                Text("No chapters yet. Add one and it will appear here, ready to arrange.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
-            } else if shown.isEmpty {
-                Text("No chapters match.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
+            let shown = lines
+            if shown.isEmpty {
+                Text(search.isEmpty ? "No chapters yet. Add one and it will appear here, ready to arrange." : "No chapters match.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
             }
             VStack(alignment: .leading, spacing: 1) {
-                ForEach(shown) { row in
-                    if let folder = row.folder { folderHeading(folder) }
-                    chapterRow(row, among: shown)
-                    if isCurrent(row.chapter) { headings(under: row.chapter.folder.isEmpty ? 38 : 48) }
-                }
-                Button(action: newChapter) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus").font(.system(size: 10)).frame(width: 22, alignment: .trailing)
-                        Text("New Chapter").font(.system(size: 12))
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(.secondary).padding(.vertical, 6).padding(.horizontal, 8).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).help("Adds a chapter beside the one that's open")
+                ForEach(shown) { lineView($0) }
+            }
+            // The list takes the keyboard as a whole: a row that takes it keeps the mouse too, and then can't be dragged.
+            .focusable(!shown.isEmpty).focused($listFocused).focusEffectDisabled()
+            .onKeyPress(phases: .down) { listKey($0, among: shown) }
+            .onChange(of: listFocused) { _, focused in
+                if focused, focusedPath == nil { focusedPath = currentURL.flatMap { browser.chapterPath(of: $0) } ?? shown.first?.path }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                addButton("New Chapter", help: "Adds a chapter beside the one that's open") { newChapter() }
+                addButton("New Act…", help: "Adds an act, part, or any other division to group chapters under", action: nameNewAct)
             }
             if let problem { Text(problem).font(.caption).foregroundStyle(.orange) }
+        }
+        .alert(renamedAct == nil ? "New Act" : "Rename Act", isPresented: $namingAct) {
+            TextField("Act One, Part Two, or any name", text: $actName)
+            Button(renamedAct == nil ? "Add" : "Rename", action: saveActName)
+            Button("Cancel", role: .cancel) {}
         }
         .onAppear(perform: reload)
         .whileInUse(poll) { reload() }
@@ -366,10 +396,53 @@ private struct ManuscriptTab: View {
         model.reload(folder: folder, order: browser.project?.chapterOrder)
     }
 
+    @ViewBuilder private func lineView(_ line: Line) -> some View {
+        switch line {
+        case let .act(path, _): actHeading(path)
+        case let .empty(path): emptyAct(path)
+        case let .chapter(row):
+            chapterRow(row)
+            if isCurrent(row.chapter) { headings(under: row.chapter.folder.isEmpty ? 38 : 48) }
+        }
+    }
+
+    private func addButton(_ title: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 10)).frame(width: 22, alignment: .trailing)
+                Text(title).font(.system(size: 12))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.secondary).padding(.vertical, 6).padding(.horizontal, 8).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(help)
+    }
+
     // MARK: Header
+
+    /// The way out of the project, named for where it leads. A project that is the writing folder itself has none.
+    @ViewBuilder private var wayOut: some View {
+        if browser.canLeaveProject, let projectURL = browser.projectURL {
+            wayOutButton(to: projectURL.deletingLastPathComponent().lastPathComponent) { browser.leaveProject() }
+        } else if browser.visiting != nil, let writing = browser.writingFolder {
+            wayOutButton(to: writing.lastPathComponent) { browser.endVisit() }
+        }
+    }
+    private func wayOutButton(to place: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
+                Text(place).font(.system(size: 11)).lineLimit(1)
+            }
+            .foregroundStyle(.secondary).padding(.vertical, 3).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Leave this project and go back to “\(place)”")
+        .accessibilityLabel("Leave project, back to \(place)")
+    }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
+            wayOut
             HStack(spacing: 6) {
                 Text(browser.project?.title ?? "Manuscript").font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     .accessibilitySectionHeading()
@@ -383,12 +456,6 @@ private struct ManuscriptTab: View {
                     Button(goal == nil ? "Set Word Goal…" : "Change Word Goal…", action: editGoal)
                     if let projectURL = browser.projectURL {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([projectURL]) }
-                    }
-                    if browser.canLeaveProject { Divider(); Button("Leave Project") { browser.leaveProject() } }
-                    // A project outside the writing folder has nothing above it to leave to, only the way back.
-                    if browser.visiting != nil, let writing = browser.writingFolder {
-                        Divider()
-                        Button("Back to \(writing.lastPathComponent)") { browser.endVisit() }
                     }
                 } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Project options")
@@ -473,25 +540,46 @@ private struct ManuscriptTab: View {
 
     // MARK: Chapters
 
-    /// The name of a folder inside Manuscript, above its chapters. Its menu moves the folder and everything in it.
-    private func folderHeading(_ folder: String) -> some View {
+    /// The name of a folder inside Manuscript, above its chapters. Moving it moves everything in it.
+    private func actHeading(_ folder: String) -> some View {
         let beside = ManuscriptStats.siblings(of: folder, in: paths)
         let index = beside.firstIndex(of: folder) ?? 0
-        return Text(folder.replacingOccurrences(of: "/", with: " › ")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+        let content = Text(folder.replacingOccurrences(of: "/", with: " › ")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 10).padding(.bottom, 3).padding(.horizontal, 8).contentShape(Rectangle())
+            .padding(.vertical, 5).padding(.horizontal, 8)
             .accessibilitySectionHeading()
             .accessibilityAction(named: "Move up") { move(folder, to: index - 1, name: folder, spoken: true) }
             .accessibilityAction(named: "Move down") { move(folder, to: index + 1, name: folder, spoken: true) }
+            .accessibilityAction(named: "New chapter here") { newChapter(in: folder) }
+        return arrange(content, path: folder, url: url(of: folder), isCurrent: false)
+            .padding(.top, 6)
+            .help("Drag to move this act and its chapters, or drop a chapter here to put it in this act.")
             .contextMenu {
+                Button("New Chapter Here") { newChapter(in: folder) }
+                Button("Rename…") { renamedAct = folder; actName = (folder as NSString).lastPathComponent; namingAct = true }
+                Divider()
                 Button("Move Up") { move(folder, to: index - 1, name: folder) }.disabled(index == 0)
                 Button("Move Down") { move(folder, to: index + 1, name: folder) }.disabled(index >= beside.count - 1)
+                Divider()
+                Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url(of: folder)]) }
             }
     }
 
-    private func chapterRow(_ row: Row, among shown: [Row]) -> some View {
+    private func emptyAct(_ folder: String) -> some View {
+        Button { newChapter(in: folder) } label: {
+            Text("Drag a chapter here, or click to add one").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 5).padding(.leading, 18).padding(.trailing, 8).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .dropDestination(for: URL.self) { urls, _ in drop(urls, onto: folder) } isTargeted: { target(folder, $0) }
+        .accessibilityLabel("Add a chapter to \(folder)")
+    }
+
+    private func url(of path: String) -> URL { (browser.manuscriptURL ?? URL(fileURLWithPath: "/")).appendingPathComponent(path) }
+
+    private func chapterRow(_ row: Row) -> some View {
         let chapter = row.chapter, count = words(chapter), current = isCurrent(chapter)
-        // A tap rather than a Button, so the whole row starts a drag: a Button keeps the mouse-down to itself.
         let content = HStack(spacing: 8) {
             Text("\(row.number)").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary).frame(width: 22, alignment: .trailing)
             Text(row.label).font(.system(size: 12, weight: current ? .medium : .regular)).lineLimit(1)
@@ -499,9 +587,10 @@ private struct ManuscriptTab: View {
             Text(count.formatted()).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
         }
         .padding(.leading, chapter.folder.isEmpty ? 0 : 10)
-        .padding(.vertical, 6).padding(.horizontal, 8).contentShape(Rectangle())
-        .onTapGesture { switchFile(chapter.url) }
-        return arrange(describe(content, row, among: shown, count: count, isCurrent: current), row, isCurrent: current)
+        .padding(.vertical, 6).padding(.horizontal, 8)
+        return arrange(describe(content, row, count: count, isCurrent: current), path: chapter.path, url: chapter.url, isCurrent: current) { switchFile(chapter.url) }
+            .help("\(chapter.name). Drag to rearrange, or onto an act to put it there.")
+            .contextMenu { chapterMenu(row) }
     }
 
     /// The chapters and folders in the same folder as this one, and its place among them.
@@ -513,9 +602,8 @@ private struct ManuscriptTab: View {
         move(row.chapter.path, to: place(of: row.chapter).index + step, name: row.label, spoken: spoken)
     }
 
-    /// One element per chapter: "Chapter 3: Title, 1,204 words", with every way of moving it as an action. The row takes
-    /// the keyboard too: Return opens it, ↑ and ↓ move between chapters, ⌥↑ and ⌥↓ move the chapter itself.
-    private func describe<Content: View>(_ content: Content, _ row: Row, among shown: [Row], count: Int, isCurrent: Bool) -> some View {
+    /// One element per chapter: "Chapter 3: Title, 1,204 words", with every way of moving it as an action.
+    private func describe<Content: View>(_ content: Content, _ row: Row, count: Int, isCurrent: Bool) -> some View {
         let chapter = row.chapter
         let wordsText = "\(count.formatted()) " + (count == 1 ? "word" : "words")
         let spoken = wordsText + ", position \(row.number) of \(model.chapters.count)" + (isCurrent ? ", open now" : "")
@@ -530,63 +618,112 @@ private struct ManuscriptTab: View {
             .accessibilityAction(named: "Move down") { shift(row, by: 1, spoken: true) }
             .accessibilityAction(named: "Move to top") { move(chapter.path, to: 0, name: row.label, spoken: true) }
             .accessibilityAction(named: "Move to end") { move(chapter.path, to: .max, name: row.label, spoken: true) }
-            .focusable().focused($focusedChapter, equals: chapter.url).focusEffectDisabled()
-            .onKeyPress(phases: .down) { press in chapterKey(press, row: row, among: shown) }
+            .accessibilityActions {
+                ForEach(otherActs(than: chapter.folder), id: \.self) { act in
+                    Button("Move into \(actTitle(act))") { place(chapter.url, in: act) }
+                }
+            }
     }
 
-    /// Dragging, dropping, the menu, and how the row looks while one of them is under way.
-    private func arrange<Content: View>(_ content: Content, _ row: Row, isCurrent: Bool) -> some View {
-        let chapter = row.chapter
-        let fill: Color = targetedID == chapter.id ? Color.accentColor.opacity(0.22) : (isCurrent ? Color.accentColor.opacity(0.14) : .clear)
+    /// Clicking, dragging, and dropping, the same for a chapter and an act, and how the row looks meanwhile. A tap
+    /// rather than a Button, so the whole row starts a drag: a Button keeps the mouse-down to itself.
+    private func arrange<Content: View>(_ content: Content, path: String, url: URL, isCurrent: Bool, open: @escaping () -> Void = {}) -> some View {
+        let fill: Color = targeted == path ? Color.accentColor.opacity(0.22) : (isCurrent ? Color.accentColor.opacity(0.14) : .clear)
         return content
             .background(fill, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: focusedChapter == chapter.url ? 2 : 0))
-            .draggable(chapter.url)
-            .dropDestination(for: URL.self) { urls, _ in reorder(urls, onto: chapter) } isTargeted: { on in
-                if on { targetedID = chapter.id } else if targetedID == chapter.id { targetedID = nil }
-            }
-            .help("\(chapter.name). Drag to rearrange; your files aren’t renamed or moved.")
-            .contextMenu { chapterMenu(row) }
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: listFocused && focusedPath == path ? 2 : 0))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .gesture(TapGesture().onEnded(open))
+            .draggable(url)
+            .dropDestination(for: URL.self) { urls, _ in drop(urls, onto: path) } isTargeted: { target(path, $0) }
+    }
+    private func target(_ path: String, _ on: Bool) {
+        if on { targeted = path } else if targeted == path { targeted = nil }
+    }
+
+    private func actTitle(_ folder: String) -> String { folder.isEmpty ? "No Act" : folder.replacingOccurrences(of: "/", with: " › ") }
+    /// Every act a chapter could move into, with the top of the manuscript as "".
+    private func otherActs(than folder: String) -> [String] {
+        var seen: Set<String> = [folder]
+        let chapters = Set(model.chapters.map(\.path))
+        return ([""] + paths.map { chapters.contains($0) ? ($0 as NSString).deletingLastPathComponent : $0 }).filter { seen.insert($0).inserted }
     }
 
     @ViewBuilder private func chapterMenu(_ row: Row) -> some View {
-        let place = place(of: row.chapter)
+        let place = place(of: row.chapter), acts = otherActs(than: row.chapter.folder)
         Button("Move Up") { shift(row, by: -1) }.disabled(place.index == 0)
         Button("Move Down") { shift(row, by: 1) }.disabled(place.index >= place.count - 1)
         Button("Move to Top") { move(row.chapter.path, to: 0, name: row.label) }.disabled(place.index == 0)
         Button("Move to End") { move(row.chapter.path, to: .max, name: row.label) }.disabled(place.index >= place.count - 1)
+        if !acts.isEmpty {
+            Menu("Move Into") {
+                ForEach(acts, id: \.self) { act in Button(actTitle(act)) { self.place(row.chapter.url, in: act) } }
+            }
+        }
         Divider()
         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([row.chapter.url]) }
     }
 
-    private func chapterKey(_ press: KeyPress, row: Row, among shown: [Row]) -> KeyPress.Result {
-        guard let position = shown.firstIndex(where: { $0.id == row.id }) else { return .ignored }
+    /// Return opens a chapter, ↑ and ↓ move through the list, ⌥↑ and ⌥↓ move the chapter or act itself.
+    private func listKey(_ press: KeyPress, among shown: [Line]) -> KeyPress.Result {
+        let stops = shown.compactMap(\.path)
+        guard let path = focusedPath, let position = stops.firstIndex(of: path) else {
+            focusedPath = stops.first
+            return stops.isEmpty ? .ignored : .handled
+        }
+        let step: Int
         switch press.key {
         case .return, .space:
-            switchFile(row.chapter.url)
-        case .upArrow where press.modifiers.contains(.option):
-            shift(row, by: -1, spoken: true)
-        case .downArrow where press.modifiers.contains(.option):
-            shift(row, by: 1, spoken: true)
-        case .upArrow:
-            guard position > 0 else { return .handled }
-            focusedChapter = shown[position - 1].id
-        case .downArrow:
-            guard position + 1 < shown.count else { return .handled }
-            focusedChapter = shown[position + 1].id
-        default:
-            return .ignored
+            guard let chapter = model.chapters.first(where: { $0.path == path }) else { return .ignored }
+            switchFile(chapter.url)
+            return .handled
+        case .upArrow: step = -1
+        case .downArrow: step = 1
+        default: return .ignored
+        }
+        if press.modifiers.contains(.option) {
+            let index = ManuscriptStats.siblings(of: path, in: paths).firstIndex(of: path) ?? 0
+            move(path, to: index + step, name: spokenName(path), spoken: true)
+        } else if stops.indices.contains(position + step) {
+            focusedPath = stops[position + step]
+            Announce.say(spokenName(stops[position + step]))
         }
         return .handled
     }
+    private func spokenName(_ path: String) -> String {
+        guard let index = model.chapters.firstIndex(where: { $0.path == path }) else { return actTitle(path) }
+        return "Chapter \(index + 1): \(label(model.chapters[index], number: index + 1))"
+    }
 
-    /// A chapter is dropped among the chapters of its own folder. Dropping it into another would mean moving the file,
-    /// which is the Files tab's job.
-    private func reorder(_ urls: [URL], onto target: ChapterStat) -> Bool {
-        guard let dropped = urls.first, let path = browser.chapterPath(of: dropped), let chapter = model.chapters.first(where: { $0.path == path }),
-              chapter.folder == target.folder else { return false }
-        commit(ManuscriptStats.moving(path, to: place(of: target).index, in: paths))
-        return true
+    /// Dropped on something in the same folder, a chapter or act takes its place. A chapter dropped on another act, or on
+    /// a chapter in one, moves into that act.
+    private func drop(_ urls: [URL], onto target: String) -> Bool {
+        guard let url = urls.first, let path = browser.chapterPath(of: url), path != target else { return false }
+        let beside = ManuscriptStats.siblings(of: path, in: paths)
+        guard beside.contains(path) else { return false }
+        guard browser.isChapter(url) else {
+            // An act lands beside whatever at its own level holds the target.
+            guard let index = beside.firstIndex(where: { target == $0 || target.hasPrefix($0 + "/") }), beside[index] != path else { return false }
+            commit(ManuscriptStats.moving(path, to: index, in: paths))
+            return true
+        }
+        let onChapter = model.chapters.contains { $0.path == target }
+        let folder = onChapter ? (target as NSString).deletingLastPathComponent : target
+        guard (path as NSString).deletingLastPathComponent != folder else {
+            commit(ManuscriptStats.moving(path, to: onChapter ? beside.firstIndex(of: target) ?? 0 : 0, in: paths))
+            return true
+        }
+        return place(url, in: folder, at: onChapter ? ManuscriptStats.siblings(of: target, in: paths).firstIndex(of: target) : nil)
+    }
+
+    @discardableResult private func place(_ url: URL, in folder: String, at index: Int? = nil) -> Bool {
+        problem = nil
+        do {
+            try browser.placeChapter(url, in: folder, at: index)
+            reload()
+            Announce.say("Moved to \(actTitle(folder))")
+            return true
+        } catch { problem = error.localizedDescription; return false }
     }
 
     private func move(_ path: String, to index: Int, name: String, spoken: Bool = false) {
@@ -606,13 +743,34 @@ private struct ManuscriptTab: View {
         } catch { problem = "Couldn’t save the new order: \(error.localizedDescription)" }
     }
 
-    /// The new chapter goes in the same folder as the open one, so writing Act Two adds to Act Two.
-    private func newChapter() {
+    // MARK: Adding
+
+    /// The new chapter goes in `folder`, or else in the same folder as the open one, so writing Act Two adds to Act Two.
+    private func newChapter(in folder: String? = nil) {
+        problem = nil
         do {
             let beside = currentURL.flatMap { browser.isChapter($0) ? $0.deletingLastPathComponent() : nil }
-            let url = try browser.createProjectItem(.chapter, named: FictionProject.nextChapterName(in: browser.projectURL ?? URL(fileURLWithPath: "/")), in: beside)
+            let url = try browser.createProjectItem(.chapter, named: FictionProject.nextChapterName(in: browser.projectURL ?? URL(fileURLWithPath: "/")),
+                                                    in: folder.map { self.url(of: $0) } ?? beside)
             reload()
             switchFile(url)
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func nameNewAct() {
+        renamedAct = nil
+        actName = ManuscriptStats.nextActName(after: otherActs(than: ""))
+        namingAct = true
+    }
+
+    /// An act is an ordinary folder inside Manuscript.
+    private func saveActName() {
+        guard let manuscript = browser.manuscriptURL else { return }
+        problem = nil
+        do {
+            if let renamedAct { _ = try browser.rename(BrowserEntry(url: url(of: renamedAct), isDirectory: true), to: actName) }
+            else { try browser.create(.folder, named: actName, in: manuscript) }
+            reload()
         } catch { problem = error.localizedDescription }
     }
 }

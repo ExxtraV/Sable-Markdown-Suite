@@ -110,9 +110,9 @@ enum ProjectGuide {
 
         Use the **+** button → **New Chapter**. Sable numbers it for you. Press ⇧⌘F for paragraph focus, or use the toolbar for reading mode and themes.
 
-        The desk opens on the **Manuscript** tab: your chapters and nothing else, with your total word count above them. Click the total to set a goal. The open chapter's `#` headings are listed beneath it; click one to jump there. Drag chapters to rearrange them; the order is saved in the project and your files are never renamed or moved. Other editors will still list them alphabetically.
+        The desk opens on the **Manuscript** tab: your chapters and nothing else, with your total word count above them. Click the total to set a goal. The open chapter's `#` headings are listed beneath it; click one to jump there. Drag chapters to rearrange them; the order is saved in the project and arranging never renames or moves a file. Other editors will still list them alphabetically.
 
-        For acts or parts, make folders inside Manuscript. Their chapters are listed under the folder's name and exported in the same order. Everything else in the project is on the **Files** tab.
+        For acts or parts, choose **New Act…** under your chapters and name it anything. Drag chapters onto its name to put them there, or drag the act to move everything in it. An act is a folder inside Manuscript, so a chapter you put in one moves into that folder. Everything else in the project is on the **Files** tab.
 
         ## Looking something up
 
@@ -540,7 +540,7 @@ enum ManuscriptStats {
         return arrange(Array(Set(paths)), under: "")
     }
 
-    private static func isChapterFile(_ path: String) -> Bool { fileExtensions.contains((path as NSString).pathExtension.lowercased()) }
+    static func isChapterFile(_ path: String) -> Bool { fileExtensions.contains((path as NSString).pathExtension.lowercased()) }
     private static func parent(of path: String) -> String { (path as NSString).deletingLastPathComponent }
 
     /// The chapters and folders beside `path` in the same folder, itself included, in reading order.
@@ -563,6 +563,33 @@ enum ManuscriptStats {
         guard let start = paths.firstIndex(where: { $0.hasPrefix(prefix) }) else { return paths }
         let outside = paths.filter { !$0.hasPrefix(prefix) }
         return Array(outside.prefix(start)) + block + Array(outside.dropFirst(start))
+    }
+
+    /// The order after a chapter's file moves into `folder` (empty for the top of Manuscript), at `index` among what is
+    /// there or else last. A folder left with nothing in it keeps its place as an empty one.
+    static func placing(_ path: String, in folder: String, at index: Int? = nil, in paths: [String]) -> [String] {
+        let old = parent(of: path), new = (folder.isEmpty ? "" : folder + "/") + (path as NSString).lastPathComponent
+        guard old != folder, let position = paths.firstIndex(of: path) else { return paths }
+        var order = paths
+        if !old.isEmpty, !paths.contains(where: { $0 != path && $0.hasPrefix(old + "/") }) { order[position] = old } else { order.remove(at: position) }
+        if let empty = order.firstIndex(of: folder) { order[empty] = new }
+        else if !folder.isEmpty, let last = order.lastIndex(where: { $0.hasPrefix(folder + "/") }) { order.insert(new, at: last + 1) }
+        else { order.append(new) }
+        return index.map { moving(new, to: $0, in: order) } ?? order
+    }
+
+    /// A name to offer for a new act: the one after the last there is, counted the way the writer counts them.
+    static func nextActName(after folders: [String]) -> String {
+        let words = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+        var word = "Act", number = 0, digits = false
+        for name in folders {
+            let parts = name.split(separator: " ")
+            guard parts.count == 2, ["act", "part"].contains(parts[0].lowercased()) else { continue }
+            let spelled = words.firstIndex { $0.lowercased() == parts[1].lowercased() }.map { $0 + 1 }
+            guard let found = spelled ?? Int(parts[1]), found > number else { continue }
+            word = String(parts[0]); number = found; digits = spelled == nil
+        }
+        return "\(word) " + (digits || number >= words.count ? String(number + 1) : words[number])
     }
 
     /// The saved order after a chapter or folder is renamed, so it and everything in it keep their places.
@@ -598,6 +625,24 @@ enum ManuscriptStats {
             }
             return values?.isRegularFile == true && fileExtensions.contains(url.pathExtension.lowercased()) ? [(url, path)] : []
         }
+    }
+
+    /// Folders inside Manuscript with no chapters in them or beneath them: an act that has a name and nothing else yet.
+    private static func emptyFolders(in folder: URL, under path: String = "", depth: Int = 0) -> [String] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [.skipsHiddenFiles])) ?? []
+        return urls.flatMap { url -> [String] in
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            guard values?.isDirectory == true, values?.isPackage != true, depth < 8 else { return [] }
+            let inside = path.isEmpty ? url.lastPathComponent : path + "/" + url.lastPathComponent
+            let deeper = emptyFolders(in: url, under: inside, depth: depth + 1)
+            return deeper.isEmpty && files(in: url, depth: depth + 1).isEmpty ? [inside] : deeper
+        }
+    }
+
+    /// Everything the chapter list shows, in reading order: each chapter's path, and each folder still without any.
+    static func paths(in folder: URL, order: [String]?) -> [String] {
+        let chapters = files(in: folder).map { $0.folder.isEmpty ? $0.url.lastPathComponent : $0.folder + "/" + $0.url.lastPathComponent }
+        return arranged(chapters + emptyFolders(in: folder), order: order)
     }
 
     static func chapterNames(in folder: URL) -> [String] { files(in: folder).map { $0.url.lastPathComponent } }
