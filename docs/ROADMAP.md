@@ -37,6 +37,7 @@ First priority: a dependable Markdown editor that keeps writers focused on one p
 - Manuscript insights.
 - An in-story timeline.
 - Margin comments.
+- Paper proofs: print a draft with a number beside each paragraph, mark it up by hand, then type a number in Sable to go to that paragraph, even after the draft has changed.
 - Print-ready PDF.
 - Footnotes: insert and renumber while writing, show in Reading Mode, and export as real footnotes.
 - Page view: see writing as printed pages, add page breaks, and optionally show a page count.
