@@ -31,9 +31,9 @@ It isn't a Sable release and has no projects, themes, or story tools.
 Saving writes a new file beside the old one and swaps it in. A file the editor can't write back exactly (mixed line
 endings, null bytes) opens for reading only.
 
-On GitHub's runner a keystroke in the middle of a 100,000-word file took about 7 ms, painting included. NSString on
-Windows converts the whole text for each regular-expression search, so `Editor` searches a copy of just the lines being
-restyled. Passing it the whole manuscript, as the Mac editor does, would cost far more.
+On GitHub's runner a keystroke in the middle of a 100,000-word file took about 7 ms, painting included. `Editor` hands
+QuillCore a copy of just the lines being restyled, because Foundation on Windows is expected to convert the whole text
+for each regular-expression search. The cost of passing the whole manuscript, as the Mac editor does, hasn't been measured.
 
 ## How the package changes on Windows
 
