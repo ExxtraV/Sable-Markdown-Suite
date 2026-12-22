@@ -1,0 +1,164 @@
+import CSableWin
+import Foundation
+
+/// Drives the real window with the messages a keyboard sends, so CI can check the editor without a person at it.
+/// Run with `Sable.exe --self-test <report file>`.
+final class SelfTest {
+    private let app: App
+    private let reportPath: String
+    private var lines: [String] = []
+    private var failures = 0
+    private var folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("sable-self-test-\(UUID().uuidString)")
+
+    init(app: App, reportPath: String) { (self.app, self.reportPath) = (app, reportPath) }
+
+    func run() -> Bool {
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        styling()
+        undo()
+        lists()
+        files()
+        speed()
+        note(failures == 0 ? "All checks passed." : "\(failures) checks FAILED.")
+        try? lines.joined(separator: "\n").write(toFile: reportPath, atomically: true, encoding: .utf8)
+        return failures == 0
+    }
+
+    private func note(_ line: String) {
+        lines.append(line)
+        print(line)
+    }
+    private func check(_ passed: Bool, _ what: String) {
+        note("\(passed ? "ok  " : "FAIL") \(what)")
+        if !passed { failures += 1 }
+    }
+    private func type(_ text: String) {
+        for unit in text.utf16 { unit == 10 ? sable_press_return() : sable_type(unit) }
+    }
+    private func load(_ text: String) { app.editor.load(text.replacingOccurrences(of: "\n", with: "\r")) }
+    private var text: String { app.editor.editorText.replacingOccurrences(of: "\r", with: "\n") }
+    private func format(at position: Int) -> SableFormat {
+        var format = SableFormat()
+        sable_read_format(Int32(position), &format)
+        return format
+    }
+
+    private func styling() {
+        load("")
+        type("A *b* **c**\n# D")
+        check(text == "A *b* **c**\n# D", "typed text arrives whole")
+        check(format(at: 3).italic == 1 && format(at: 0).italic == 0, "typing *b* makes it italic")
+        check(format(at: 8).bold == 1, "typing **c** makes it bold")
+        check(format(at: 14).size > format(at: 0).size, "a heading is larger")
+
+        // Restyling only the lines around each edit must look the same as styling everything from scratch.
+        load(sampleText)
+        var seed: UInt64 = 7
+        func random(_ below: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int((seed >> 33) % UInt64(below))
+        }
+        let pieces = ["a", " ", "*", "**", "_", "`", "```\n", "> ", "# ", "\n", "- ", "<!--", "-->", "---\n", "🌙", "[x](y)", "~~"]
+        var mismatches = 0
+        let regions = app.editor.regionPasses
+        for step in 1...300 {
+            let length = Int(sable_text_length())
+            let start = random(length + 1), end = min(length, start + (random(3) == 0 ? random(12) : 0))
+            withUTF16(pieces[random(pieces.count)].replacingOccurrences(of: "\n", with: "\r")) { sable_replace(Int32(start), Int32(end), $0, $1) }
+            app.changed()
+            guard step % 20 == 0 else { continue }
+            let shown = (0..<Int(sable_text_length())).map(format(at:))
+            app.editor.restyleAll()
+            for (index, look) in shown.enumerated() where !Editor.same(look, format(at: index)) { mismatches += 1 }
+        }
+        check(mismatches == 0, "300 random edits look the same as a fresh styling (\(mismatches) characters differ)")
+        check(app.editor.regionPasses > regions, "most edits restyle only nearby lines (\(app.editor.regionPasses - regions) of 300)")
+    }
+
+    private func undo() {
+        load("Start.")
+        sable_select(6, 6)
+        type(" *one*")
+        sable_end_undo_step()
+        type(" two")
+        sable_undo()
+        check(text == "Start. *one*", "one undo takes back one step, not the styling (\(text.debugDescription))")
+        var steps = 0
+        while sable_can_undo() != 0, steps < 50 { sable_undo(); steps += 1 }
+        check(text == "Start.", "undoing everything gives back the original (\(steps) more steps)")
+    }
+
+    private func lists() {
+        load("- [x] one")
+        sable_select(9, 9)
+        type("\ntwo\n\n")
+        check(text == "- [x] one\n- [ ] two\n", "Return continues a list, and ends it on an empty item (\(text.debugDescription))")
+        load("1. one")
+        sable_select(6, 6)
+        type("\ntwo")
+        check(text == "1. one\n2. two", "a numbered list counts on")
+    }
+
+    private func files() {
+        func path(_ name: String) -> String { folder.appendingPathComponent(name).path }
+        func write(_ name: String, _ bytes: [UInt8]) { try! Data(bytes).write(to: URL(fileURLWithPath: path(name))) }
+        func read(_ name: String) -> [UInt8] { (try? Data(contentsOf: URL(fileURLWithPath: path(name)))).map(Array.init) ?? [] }
+
+        for (name, content) in [("unix.md", "# Héllo 🌙\n\nTwo\n"), ("windows.md", "# Héllo\r\n\r\nTwo\r\n"), ("mark.md", "\u{FEFF}One\r\nTwo"),
+                                ("empty.md", ""), ("rtf.md", "{\\rtf1 \\b not formatting}\n"), ("tabs.md", "\tOne\u{2028}two\u{A0}\n\n\n")] {
+            write(name, Array(content.utf8))
+            check(app.open(path: path(name)) == nil, "\(name) opens for editing")
+            check(app.save(to: path(name), overwriting: false) == .saved && read(name) == Array(content.utf8), "\(name) saves back byte for byte")
+        }
+        _ = app.open(path: path("windows.md"))
+        sable_select(0, 0)
+        type("New\n")
+        check(app.save(to: path("windows.md"), overwriting: false) == .saved && read("windows.md") == Array("New\r\n# Héllo\r\n\r\nTwo\r\n".utf8),
+              "an edit keeps the file's own line endings")
+        write("windows.md", Array("Someone else".utf8))
+        check(app.save(to: path("windows.md"), overwriting: false) == .changedOnDisk && read("windows.md") == Array("Someone else".utf8),
+              "a file changed elsewhere isn't overwritten without asking")
+
+        write("mixed.md", Array("One\r\nTwo\nThree".utf8))
+        check(app.open(path: path("mixed.md")) != nil, "mixed line endings open for reading only")
+        write("nul.md", [65, 0, 66])
+        check(app.open(path: path("nul.md")) != nil, "a file with a null byte opens for reading only")
+        write("latin.md", [72, 0xE9, 72])
+        check(app.open(path: path("latin.md")) != nil && read("latin.md") == [72, 0xE9, 72], "text that isn't UTF-8 is refused, untouched")
+
+        _ = app.open(path: path("unix.md"))
+        check(app.save(to: path("new name é.md"), overwriting: false) == .saved && read("new name é.md") == read("unix.md"), "Save As writes a new file")
+        if case .failed = app.save(to: path("missing/none.md"), overwriting: false) { check(true, "saving into a missing folder reports an error") }
+        else { check(false, "saving into a missing folder reports an error") }
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        check(!left.contains { $0.hasSuffix(".new") || $0.hasSuffix(".old") }, "no temporary files are left behind")
+        app.showSample()
+    }
+
+    // MARK: Speed
+
+    private func milliseconds(_ body: () -> Void) -> Double {
+        let start = DispatchTime.now().uptimeNanoseconds
+        body()
+        return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+    }
+
+    private func speed() {
+        let paragraph = "The harbor went dark at *a quarter past nine*, and **nobody** in Saltmarsh Row said a word about it. Marren counted the lamps twice, "
+            + "then a third time for luck, and wrote the number down before the wind could argue. There had been eleven last night."
+        for words in [2_000, 20_000, 100_000] {
+            var parts: [String] = []
+            for index in 0..<(words / 42) { parts.append(index % 25 == 0 ? "## Chapter \(index / 25 + 1)" : paragraph) }
+            let manuscript = parts.joined(separator: "\n\n")
+            let opening = milliseconds { load(manuscript) }
+            let middle = (manuscript as NSString).range(of: "Marren", options: [], range: NSRange(location: manuscript.utf16.count / 2, length: manuscript.utf16.count / 2)).location
+            sable_select(Int32(middle), Int32(middle))
+            var times: [Double] = []
+            for unit in String(repeating: "Quick *brown* foxes. ", count: 10).utf16 { times.append(milliseconds { sable_type(unit) }) }
+            times.sort()
+            func at(_ part: Double) -> String { String(format: "%.1f", times[min(times.count - 1, Int(Double(times.count) * part))]) }
+            note("speed \(words) words: opens in \(Int(opening)) ms; each keystroke \(at(0.5)) ms typical, \(at(0.95)) ms at the 95th percentile, \(at(1)) ms worst")
+        }
+    }
+}

@@ -8,6 +8,7 @@ on:
       - Package.swift
       - Sources/**
       - Tests/**
+      - Windows/**
       - .github/workflows/windows-spike.yml
   push:
     branches: [main]
@@ -15,6 +16,7 @@ on:
       - Package.swift
       - Sources/**
       - Tests/**
+      - Windows/**
       - .github/workflows/windows-spike.yml
   workflow_dispatch:
 permissions:
@@ -37,6 +39,47 @@ jobs:
         run: swift build --target QuillCore
       - name: Run QuillCore tests
         run: swift test
+      - name: Build the editor test
+        run: swift build -c release --product SableWin
+      # Everything the program needs goes in one folder, so it runs on a PC with nothing else installed.
+      - name: Package the editor test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = (swift build -c release --show-bin-path).Trim()
+          $out = 'build/Sable editor test'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "$bin/SableWin.exe" "$out/Sable editor test.exe"
+          $runtime = Split-Path (Get-Command swiftCore.dll).Source
+          Copy-Item "$runtime/*.dll" $out
+          $vc = Get-ChildItem 'C:/Program Files*/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT' -Directory | Sort-Object FullName | Select-Object -Last 1
+          Copy-Item "$vc/*.dll" $out
+          Get-ChildItem $out | Format-Table Name, Length
+      - name: Check the packaged editor without Swift on the PATH
+        shell: pwsh
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          $exe = (Resolve-Path 'build/Sable editor test/Sable editor test.exe').Path
+          $report = Join-Path $env:RUNNER_TEMP 'report.txt'
+          $test = Start-Process $exe -ArgumentList '--self-test', "`"$report`"" -PassThru
+          if (-not $test.WaitForExit(300000)) { $test.Kill(); Write-Output 'Timed out' }
+          if (Test-Path $report) { Get-Content $report }
+          $app = Start-Process $exe -PassThru
+          Start-Sleep 5
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$pwd\build\screenshot.png")
+          if ($app.HasExited) { Write-Output "The window closed by itself: $($app.ExitCode)"; exit 1 }
+          $app.Kill()
+          Write-Output "Self-test exit code: $($test.ExitCode)"
+          exit $test.ExitCode
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: sable-editor-test
+          path: build/
       # Logic that lives in the Mac app target but imports only Foundation. Informational for now: a failure here is a
       # finding for the spike (it lists what would need a Windows replacement), not a broken build.
       - name: Build the app's platform-neutral logic

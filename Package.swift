@@ -2,11 +2,19 @@
 import PackageDescription
 
 #if os(Windows)
-// The Windows experiment: only the platform-neutral core and its tests. The Mac app, and Sparkle with it, aren't
-// built here. See docs/windows-spike.md.
+// The Windows experiment: the platform-neutral core, its tests, and a bare editor window. The Mac app, and Sparkle
+// with it, aren't built here. See docs/windows-spike.md.
 var windowsTargets: [Target] = [
     .target(name: "QuillCore"),
-    .testTarget(name: "QuillCoreTests", dependencies: ["QuillCore"])
+    .testTarget(name: "QuillCoreTests", dependencies: ["QuillCore"]),
+    // The editor test: a bare window over Win32's RichEdit, with QuillCore doing the Markdown.
+    .target(name: "CSableWin", path: "Windows/CSableWin", linkerSettings: [
+        .linkedLibrary("user32"), .linkedLibrary("gdi32"), .linkedLibrary("ole32"), .linkedLibrary("oleaut32"),
+        .linkedLibrary("comdlg32"), .linkedLibrary("comctl32"), .linkedLibrary("dwmapi"), .linkedLibrary("uuid")
+    ]),
+    .executableTarget(name: "SableWin", dependencies: ["CSableWin", "QuillCore"], path: "Windows/SableWin",
+        // A window, not a console program.
+        linkerSettings: [.unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"])])
 ]
 // The app's Foundation-only logic, built only when the experiment asks for it, so QuillCore's build and tests stay
 // independent of whether this compiles yet. ScrivenerImport is left out: it needs ScrivenerReader, which reads RTF with

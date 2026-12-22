@@ -1,0 +1,66 @@
+#ifndef SABLE_WIN_H
+#define SABLE_WIN_H
+#include <stdint.h>
+
+// The Win32 side of the Windows editor test: one window holding one RichEdit control. It knows nothing about Markdown.
+// Text crosses this boundary as UTF-16 with "\r" between paragraphs, which is how RichEdit counts characters.
+// Built on Windows only; see docs/windows-spike.md.
+
+typedef struct {
+    int32_t start, end;
+    uint32_t color;       // 0x00BBGGRR
+    uint32_t background;  // the same, or SABLE_NO_COLOR
+    float size;           // points
+    uint8_t bold, italic, strike, underline, mono;
+} SableFormat;
+#define SABLE_NO_COLOR 0xFFFFFFFFu
+
+typedef struct {
+    void (*changed)(void);        // the text may have changed
+    int32_t (*newline)(void);     // Return was pressed; nonzero when it was dealt with
+    void (*open)(void);
+    void (*save)(int32_t as);
+    int32_t (*may_close)(void);
+} SableCallbacks;
+
+typedef struct {
+    uint32_t paper;
+    int32_t dark;
+    const uint16_t *body_font, *mono_font;
+} SableLook;
+
+int32_t sable_start(const SableCallbacks *callbacks, const SableLook *look, int32_t visible);
+int32_t sable_loop(void);
+
+int32_t sable_text_length(void);
+int32_t sable_get_text(uint16_t *buffer, int32_t capacity);
+/// Replaces the whole document and forgets the undo history.
+void sable_set_text(const uint16_t *text, int32_t length);
+/// Replaces a range as one undo step.
+void sable_replace(int32_t start, int32_t end, const uint16_t *text, int32_t length);
+void sable_get_selection(int32_t *start, int32_t *end);
+void sable_select(int32_t start, int32_t end);
+void sable_set_read_only(int32_t read_only);
+
+/// Formatting between these two is drawn once, at the end, and never becomes an undo step.
+void sable_begin_styling(void);
+void sable_end_styling(void);
+void sable_format(const SableFormat *format);
+void sable_format_paragraphs(int32_t start, int32_t end, float line_spacing, float space_after);
+
+void sable_set_title(const uint16_t *title);
+void sable_alert(const uint16_t *message);
+/// 1 for yes, 0 for no, -1 for cancel.
+int32_t sable_ask(const uint16_t *message, int32_t with_cancel);
+int32_t sable_choose_file(int32_t saving, uint16_t *path, int32_t capacity);
+/// Writes beside the file and swaps it in, so a failure leaves the old file whole. Returns 0 or a Windows error code.
+uint32_t sable_write_file(const uint16_t *path, const uint8_t *bytes, uint32_t length);
+
+// For the self-test: the same messages a keyboard sends.
+void sable_type(uint16_t character);
+void sable_press_return(void);
+void sable_undo(void);
+int32_t sable_can_undo(void);
+void sable_end_undo_step(void);
+void sable_read_format(int32_t position, SableFormat *format);
+#endif
