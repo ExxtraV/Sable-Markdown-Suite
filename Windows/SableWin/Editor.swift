@@ -29,6 +29,8 @@ final class Editor {
     nonisolated(unsafe) static var fadesGradually = true
     /// The lines near that paragraph and their colors. Every other line outside it has faded as far as text does.
     private var tints: [(range: NSRange, color: UInt32)] = []
+    /// Set by an edit. The window only knows its new lines once the edit is over, so `edited` does the fading.
+    private var fadeIsStale = false
     /// Where the text last changed, until the lists there have been counted again.
     private var uncounted: NSRange?
     private var counting = false, stepping = false
@@ -87,6 +89,7 @@ final class Editor {
         edit.record(editedRange: NSRange(location: prefix, length: now.count - suffix - prefix), length: now.count)
         guard case let .region(range, old) = IncrementalStyling.plan(previous: .init(text: previous, frontMatterEnd: frontMatterEnd), text: text as NSString, edit: edit) else {
             styleEverything(text)
+            fadeIsStale = true
             return true
         }
         blocks = IncrementalStyling.shift(blocks, editStart: prefix, oldEditEnd: oldLength - suffix, delta: now.count - oldLength, oldLength: oldLength)
@@ -106,7 +109,7 @@ final class Editor {
         }
         paint(range, spans: spans(in: range), after: Edit(old: old, inserted: NSRange(location: first, length: prefix + added - first)))
         if focusing, focus != was { repaint(was); repaint(focus) }
-        fade()
+        fadeIsStale = true
         return true
     }
 
@@ -157,6 +160,7 @@ final class Editor {
     /// twenty lines or so they are all alike, so this costs the same in a short story and a whole novel, and scrolling
     /// costs nothing.
     func fade() {
+        fadeIsStale = false
         guard focusing, Self.fadesGradually, NSMaxRange(focus) <= units.count else { return }
         let theme = Self.theme, levels = ThemePalette.dimLevels(dark: theme.dark, increasedContrast: false)
         let reach = Double(sable_pixels(Self.bodySize * 20))
@@ -396,8 +400,14 @@ final class Editor {
 
     // MARK: Counting lists
 
-    /// Puts the numbers of a list back in order once an edit is finished, as the Mac editor does.
+    /// What has to wait until an edit is finished.
     func edited() {
+        countLists()
+        if fadeIsStale { fade() }
+    }
+
+    /// Puts the numbers of a list back in order, as the Mac editor does.
+    private func countLists() {
         guard let range = uncounted else { return }
         uncounted = nil
         guard NSMaxRange(range) <= units.count else { return }
@@ -441,7 +451,10 @@ final class Editor {
     /// Undo or redo. A list that counted itself again after an edit goes back together with that edit.
     func step(redo: Bool) {
         stepping = true
-        defer { stepping = false }
+        defer {
+            stepping = false
+            if fadeIsStale { fade() }
+        }
         let start = countedFrom.isEmpty ? 0 : units.hashValue
         sable_history(redo ? 1 : 0)
         guard !countedFrom.isEmpty else { return }
@@ -478,6 +491,7 @@ final class Editor {
             replace(start, end, with: mark + selected + mark, select: start + size, selected.count)
         }
         sable_end_undo_step()
+        edited()
     }
 
     private func replace(_ start: Int, _ end: Int, with new: [UInt16], select location: Int, _ length: Int) {

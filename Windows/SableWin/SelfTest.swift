@@ -93,6 +93,7 @@ final class SelfTest {
             let start = random(length + 1), end = min(length, start + (random(3) == 0 ? random(12) : 0))
             withUTF16(pieces[random(pieces.count)].replacingOccurrences(of: "\n", with: "\r")) { sable_replace(Int32(start), Int32(end), $0, $1) }
             app.changed()
+            app.editor.edited()
             guard step % 20 == 0 else { continue }
             let shown = (0..<Int(sable_text_length())).map(format(at:))
             app.editor.restyleAll()
