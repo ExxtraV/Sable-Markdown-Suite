@@ -36,6 +36,10 @@ endings, null bytes) opens for reading only.
 RichEdit places the cursor before the line is restyled, so `place_cursor` in `host.c` puts it back afterwards. Without
 that it sat inside the word when a line became a header.
 
+Scrolling leaves half a window of room under the last line, like the Mac app's default. RichEdit has no setting for that, so
+the room is spacing after the last paragraph, set in `host.c` and never saved. While typing it shrinks to what already
+shows below the line (at least 84 points), because RichEdit would otherwise scroll the page to fit all of it.
+
 On GitHub's runner a keystroke in the middle of a 100,000-word file took 5 to 7 ms depending on the run, painting included. Only characters
 whose look changed are repainted. `Editor` hands
 QuillCore a copy of just the lines being restyled, because Foundation on Windows is expected to convert the whole text
