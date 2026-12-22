@@ -107,8 +107,8 @@ enum SafeFile {
     }
 }
 
-/// Where an open file has ended up. An open document follows its file wherever it goes, into the Trash too, and
-/// keeps saving there; a file deleted outright exists only in the open document until it is saved again.
+/// Where an open file has ended up. An open document follows its file wherever it goes, into the Trash too,
+/// where macOS may refuse its saves; a file deleted outright exists only in the open document until it is saved again.
 enum FileWhereabouts: Equatable, Sendable {
     case inPlace
     /// In the Trash (put there by Finder, another app, or sync): emptying the Trash would delete it.

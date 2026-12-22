@@ -87,11 +87,31 @@ import QuillCore
         for _ in 0..<50 where document.fileURL?.standardizedFileURL == url.standardizedFileURL { try await Task.sleep(nanoseconds: 100_000_000) }
         document.checkWhereabouts()
         precondition(document.whereabouts == .inTrash && document.lastPlacedURL?.standardizedFileURL == url.standardizedFileURL, "In the Trash: \(String(describing: document.fileURL))")
-        try document.putBack()
+        document.putBack()
         for _ in 0..<50 where document.fileURL?.standardizedFileURL != url.standardizedFileURL { try await Task.sleep(nanoseconds: 100_000_000) }
         document.checkWhereabouts()
         precondition(document.whereabouts == .inPlace && disk() == "Written by a replacement.\n", "Put back where it was, words intact")
         precondition((trashed as URL?).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true, "Nothing is left in the Trash")
+
+        // A Trash that won't give the file up (macOS can refuse Sable a file another program put there): Put Back writes
+        // the words here back to the file's place, and never over a file that has taken it
+        let guarded = root.appendingPathComponent(".Trash", isDirectory: true), stuck = guarded.appendingPathComponent("Reference.md")
+        try FileManager.default.createDirectory(at: guarded, withIntermediateDirectories: true)
+        try FolderMove.coordinatedMove(from: url, to: stuck)
+        document.checkWhereabouts()
+        precondition(document.whereabouts == .inTrash, "In the guarded Trash: \(String(describing: document.fileURL))")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: guarded.path)
+        document.edit("Typed while it was in the Trash.\n")
+        func putBack() async -> Error? { await withCheckedContinuation { c in document.putBack { c.resume(returning: $0) } } }
+        try Data("Someone else's.\n".utf8).write(to: url)
+        let taken = await putBack()
+        precondition(taken != nil && disk() == "Someone else's.\n" && document.text == "Typed while it was in the Trash.\n", "A file in its place is never replaced")
+        try FileManager.default.removeItem(at: url)
+        let rescued = await putBack()
+        precondition(rescued == nil && disk() == "Typed while it was in the Trash.\n", "The words are back in their place: \(String(describing: rescued)), \(disk())")
+        precondition(document.fileURL?.standardizedFileURL == url.standardizedFileURL && document.whereabouts == .inPlace && !document.isDocumentEdited, "And the pane goes on there")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: guarded.path)
+        precondition((try? String(contentsOf: stuck, encoding: .utf8)) == "Written by a replacement.\n", "The file in the Trash is left as it was")
 
         // Renamed in Sable: the pane follows, says nothing, and the next save goes to the new name
         let renamed = root.appendingPathComponent("Harbor Notes.md")

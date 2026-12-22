@@ -795,14 +795,14 @@ struct WritingView: View {
         if moved { parallelURL = trail.url }
     }
 
-    /// The open file was moved to the Trash or deleted outside Sable. The document follows its file into the Trash and
-    /// keeps saving there, so say so once, quietly, with a way out.
+    /// The open file was moved to the Trash or deleted outside Sable. The document follows its file into the Trash,
+    /// where macOS may or may not let it save, so say so once, quietly, with a way out.
     @ViewBuilder private var fileNotice: some View {
         if whereabouts != .inPlace, let name = activeURL?.deletingPathExtension().lastPathComponent {
             HStack(spacing: 10) {
                 Image(systemName: whereabouts == .inTrash ? "trash" : "exclamationmark.triangle").accessibilityHidden(true)
                 Text(whereabouts == .inTrash
-                     ? "“\(name)” is in the Trash. \(Edition.name) is still saving it there, so emptying the Trash would delete it."
+                     ? "“\(name)” is in the Trash. New words may not be saved there, and emptying the Trash would delete it."
                      : "“\(name)” was deleted outside \(Edition.name). Your words are still here; save to put the file back.")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -823,13 +823,11 @@ struct WritingView: View {
     private var openDocument: NSDocument? { commands.editor?.window?.windowController?.document as? NSDocument }
 
     private func putBackOpenFile() {
-        guard let from = openDocument?.fileURL, let to = lastPlacedURL else { return }
-        guard FileManager.default.fileExists(atPath: to.deletingLastPathComponent().path) else {
-            errorMessage = "The folder “\(to.deletingLastPathComponent().lastPathComponent)” isn’t there any more. Use Save As… to choose where the file goes."
-            return
+        guard let document = openDocument, let place = lastPlacedURL else { return }
+        commands.flushText()
+        document.putBack(at: place) { error in
+            if let error { errorMessage = "Could not put “\(place.lastPathComponent)” back: \(error.localizedDescription)" }
         }
-        do { try FolderMove.coordinatedMove(from: from, to: to) }
-        catch { errorMessage = "Could not put “\(to.lastPathComponent)” back: \(error.localizedDescription) Use Save As… to keep it somewhere else." }
     }
 
     private func saveOpenFileAgain() {

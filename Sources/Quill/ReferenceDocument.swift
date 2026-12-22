@@ -114,7 +114,7 @@ final class ParallelDocument: NSDocument, ObservableObject {
         }
     }
 
-    /// Looks again at where the file is. The document follows its file into the Trash and keeps saving there.
+    /// Looks again at where the file is. The document follows its file into the Trash.
     func checkWhereabouts() {
         guard let url = fileURL else { return }
         let place = FileWhereabouts.of(url)
@@ -125,13 +125,14 @@ final class ParallelDocument: NSDocument, ObservableObject {
         if whereabouts != place { whereabouts = place }
     }
 
-    /// Moves the file from the Trash back to where it was; the document follows it.
-    func putBack() throws {
-        guard let from = fileURL, let to = lastPlacedURL else { return }
-        guard FileManager.default.fileExists(atPath: to.deletingLastPathComponent().path) else {
-            throw CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "The folder “\(to.deletingLastPathComponent().lastPathComponent)” isn’t there any more. Use Save As… to choose where the file goes."])
+    /// Puts a file in the Trash back where it was, with the words here.
+    func putBack(completion: @escaping (Error?) -> Void = { _ in }) {
+        guard let place = lastPlacedURL else { return }
+        putBack(at: place) { [weak self] error in
+            self?.saveError = error?.localizedDescription
+            self?.checkWhereabouts()
+            completion(error)
         }
-        try FolderMove.coordinatedMove(from: from, to: to)
     }
 
     /// Writes a file that was deleted outside Sable back where it was.
@@ -171,6 +172,27 @@ final class ParallelDocument: NSDocument, ObservableObject {
         scopedURL?.stopAccessingSecurityScopedResource()
         scopedURL = nil
         super.close()
+    }
+}
+
+extension NSDocument {
+    /// Moves the open file from the Trash back to `place`; the document follows it. macOS can refuse Sable a file that
+    /// another program put in the Trash. The words are all here, so then they are written to `place` instead, and the
+    /// file in the Trash is left as it is. Never replaces a file that has since taken the place.
+    func putBack(at place: URL, completion: @escaping (Error?) -> Void) {
+        guard let from = fileURL else { return }
+        let folder = place.deletingLastPathComponent()
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            completion(CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "The folder “\(folder.lastPathComponent)” isn’t there any more. Use Save As… to choose where the file goes."]))
+            return
+        }
+        do {
+            try FolderMove.coordinatedMove(from: from, to: place)
+            completion(nil)
+        } catch {
+            guard !FileManager.default.fileExists(atPath: place.path) else { return completion(error) }
+            save(to: place, ofType: fileType ?? "net.daringfireball.markdown", for: .saveAsOperation, completionHandler: completion)
+        }
     }
 }
 

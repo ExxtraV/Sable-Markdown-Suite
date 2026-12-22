@@ -147,14 +147,12 @@ private struct ParallelDocumentContent: View {
             if document.whereabouts != .inPlace {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(document.whereabouts == .inTrash
-                         ? "This file is in the Trash. Sable is still saving it there, so emptying the Trash would delete it."
+                         ? "This file is in the Trash. New words may not be saved there, and emptying the Trash would delete it."
                          : "This file was deleted outside Sable. Your words are still here; save to put the file back.")
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         if document.whereabouts == .inTrash, document.lastPlacedURL != nil {
-                            Button("Put Back") {
-                                do { try document.putBack() } catch { document.saveError = error.localizedDescription }
-                            }.help("Move it back to where it was, and keep editing it there")
+                            Button("Put Back") { document.putBack() }.help("Move it back to where it was, and keep editing it there")
                         }
                         if document.whereabouts == .missing {
                             Button("Save Again") { document.saveAgain() }.help("Write the file again where it was")
