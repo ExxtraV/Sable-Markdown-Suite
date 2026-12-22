@@ -99,7 +99,11 @@ static void set_room(int pixels) {
     room = wanted;
     sable_begin_styling();
     sable_end_styling();
-    line_top(sable_text_length()); // lays out the page to its end, or scrolling right away would stop short
+}
+
+static void prepare_to_scroll(void) {
+    set_room(half_page());
+    line_top(sable_text_length()); // lays out the page to its end, or scrolling right after opening a file would stop short
 }
 
 static int line_height(void) { return zoomed(40); }
@@ -164,7 +168,7 @@ static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM d
     if (depth == 0) {
         switch (message) {
         case WM_MOUSEWHEEL: case WM_VSCROLL: case WM_NCMOUSEMOVE: case WM_NCLBUTTONDOWN:
-            set_room(half_page());
+            prepare_to_scroll();
             break;
         case WM_KEYDOWN:
             types = wide != VK_PRIOR && wide != VK_NEXT && wide != VK_CONTROL && wide != VK_SHIFT;
@@ -584,7 +588,7 @@ void sable_click(int32_t position) {
 }
 
 int32_t sable_scroll_to(int32_t y) {
-    set_room(half_page());
+    prepare_to_scroll();
     POINT point = {0, y};
     SendMessageW(edit, EM_SETSCROLLPOS, 0, (LPARAM)&point);
     return scroll_position();
