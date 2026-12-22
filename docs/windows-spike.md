@@ -24,6 +24,8 @@ It isn't a Sable release and has no projects, themes, or story tools.
 
 - `CSableWin` is the Win32 side, in C: a RichEdit control, the menu, dialogs, and safe file replacement. It knows
   nothing about Markdown. It needs no dependency beyond Windows itself.
+- Ctrl+B and Ctrl+I add or remove bold and italic by the Mac editor's rules. Zoom runs from 65% to 200%, with
+  Ctrl+scroll, Ctrl+plus, Ctrl+minus, and Ctrl+0 to reset, and the text column scales with it so lines keep their length.
 - `SableWin` is the Swift side. QuillCore finds the spans and decides how much to restyle, as on the Mac.
 - `Sable editor test.exe --self-test report.txt` drives the real window with keyboard messages and checks styling,
   undo, lists, saving byte for byte, and speed. CI runs it from the packaged folder without Swift on the PATH.
@@ -31,7 +33,11 @@ It isn't a Sable release and has no projects, themes, or story tools.
 Saving writes a new file beside the old one and swaps it in. A file the editor can't write back exactly (mixed line
 endings, null bytes) opens for reading only.
 
-On GitHub's runner a keystroke in the middle of a 100,000-word file took about 7 ms, painting included. `Editor` hands
+RichEdit places the cursor before the line is restyled, so `place_cursor` in `host.c` puts it back afterwards. Without
+that it sat inside the word when a line became a header.
+
+On GitHub's runner a keystroke in the middle of a 100,000-word file took about 5.5 ms, painting included. Only characters
+whose look changed are repainted. `Editor` hands
 QuillCore a copy of just the lines being restyled, because Foundation on Windows is expected to convert the whole text
 for each regular-expression search. The cost of passing the whole manuscript, as the Mac editor does, hasn't been measured.
 

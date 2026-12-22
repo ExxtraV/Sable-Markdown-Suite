@@ -104,40 +104,32 @@ final class SelfTest {
     }
 
     private func cursor() {
-        for strategy in 0...3 {
-            sable_set_cursor_probe(Int32(strategy))
-            var worst: Int32 = 0, heights: [Int32] = []
-            for start in ["", "Before.\n\n", "Some words"] {
-                load(start)
-                let end = sable_text_length()
-                sable_select(start == "Some words" ? 0 : end, start == "Some words" ? 0 : end)
-                for unit in "# A wide header".utf16 {
-                    sable_type(unit)
-                    var off: Int32 = 0, height: Int32 = 0
-                    sable_read_cursor(&off, &height)
-                    worst = max(worst, abs(off))
-                    heights.append(height)
-                }
-            }
-            load("Start.")
-            sable_select(6, 6)
-            type(" two words")
-            sable_undo()
-            let plainUndo = text
-            load("")
-            type("# A wide header")
-            sable_undo()
-            let headerUndo = text
-            load("Some words")
-            sable_select(0, 0)
-            type("# ")
-            var tail: Int32 = 0, tall: Int32 = 0
-            sable_select(12, 12)
-            sable_read_cursor(&tail, &tall)
-            note("cursor strategy \(strategy): a click gives height \(tall); undoing a header leaves \(headerUndo.debugDescription), a sentence \(plainUndo.debugDescription)")
-            note("cursor strategy \(strategy): off by at most \(worst) px, heights \(heights), one undo leaves \(text.debugDescription)")
+        func drawn() -> (off: Int32, height: Int32) {
+            var off: Int32 = 0, height: Int32 = 0
+            sable_read_cursor(&off, &height)
+            return (abs(off), height)
         }
-        sable_set_cursor_probe(0)
+        for (start, at) in [("", 0), ("Before.\n\n", 9), ("Some words", 0)] {
+            load(start)
+            sable_select(Int32(at), Int32(at))
+            var worst: Int32 = 0, heights: [Int32] = []
+            for unit in "# A wide header".utf16 {
+                sable_type(unit)
+                worst = max(worst, drawn().off)
+                heights.append(drawn().height)
+            }
+            // Moving away and back is what a click does.
+            sable_select(0, 0)
+            sable_select(Int32(at + 15), Int32(at + 15))
+            check(worst <= 1, "the cursor stays with the text while \(start.debugDescription) gains a header (off by at most \(worst) px)")
+            check(heights.last == drawn().height, "the cursor grows with the header (\(heights), \(drawn().height) after a click)")
+        }
+        load("")
+        type("# Title")
+        type("\n")
+        note("cursor on the empty line after a header: \(drawn().height) px tall")
+        type("a")
+        note("cursor after a letter there: \(drawn().height) px tall")
     }
 
     private func emphasis() {

@@ -32,7 +32,7 @@ static uint32_t paper;
 static BSTR body_font, mono_font;
 static HBRUSH paper_brush;
 static UINT dpi = 96;
-static int styling, composing, swallow_return, depth, restyled, probe;
+static int styling, composing, swallow_return, depth, restyled;
 static ULONGLONG last_typed;
 
 static int scaled(int value) { return MulDiv(value, (int)dpi, 96); }
@@ -67,7 +67,7 @@ static float size_of(ITextRange *range) {
 static void place_cursor(void) {
     CHARRANGE range;
     SendMessageW(edit, EM_EXGETSEL, 0, (LPARAM)&range);
-    if (range.cpMin != range.cpMax || GetFocus() != edit || probe == 0) return;
+    if (range.cpMin != range.cpMax || GetFocus() != edit) return;
     ITextSelection *selection = NULL;
     ITextDocument_GetSelection(document, &selection);
     if (!selection) return;
@@ -76,19 +76,9 @@ static void place_cursor(void) {
     long character = 13;
     if (before) ITextRange_GetChar(before, &character);
     float wanted = size_of(before), current = size_of((ITextRange *)selection);
-    int stale = character != 13 && wanted > 0 && wanted != current;
-    if (probe == 2 || (probe == 1 && stale)) {
-        ITextSelection_SetRange(selection, range.cpMin - 1, range.cpMin - 1);
-    }
+    // Stepping away and back picks up the new size. It ends the undo step, so only when the size really changed.
+    if (character != 13 && wanted > 0 && wanted != current) ITextSelection_SetRange(selection, range.cpMin - 1, range.cpMin - 1);
     ITextSelection_SetRange(selection, range.cpMin, range.cpMin);
-    if (probe == 3 && stale) {
-        ITextFont *font = NULL;
-        ITextSelection_GetFont(selection, &font);
-        if (font) {
-            ITextFont_SetSize(font, wanted);
-            ITextFont_Release(font);
-        }
-    }
     if (before) ITextRange_Release(before);
     ITextSelection_Release(selection);
 }
@@ -472,8 +462,6 @@ void sable_press_return(void) {
 }
 void sable_undo(void) { SendMessageW(edit, EM_UNDO, 0, 0); }
 int32_t sable_can_undo(void) { return (int32_t)SendMessageW(edit, EM_CANUNDO, 0, 0); }
-void sable_set_cursor_probe(int32_t strategy) { probe = strategy; }
-
 void sable_read_cursor(int32_t *off_by, int32_t *height) {
     CHARRANGE range;
     POINTL expected = {0, 0};

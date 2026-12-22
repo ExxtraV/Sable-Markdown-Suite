@@ -70,7 +70,6 @@ void sable_undo(void);
 int32_t sable_can_undo(void);
 /// How far the drawn cursor is from where the next character goes, sideways in pixels, and how tall it is.
 void sable_read_cursor(int32_t *off_by, int32_t *height);
-void sable_set_cursor_probe(int32_t strategy);
 int32_t sable_column_width(void);
 void sable_read_format(int32_t position, SableFormat *format);
 #endif
