@@ -255,7 +255,7 @@ struct WritingView: View {
                 if parallelTrail?.url != url { parallelTrail = url.map(FileTrail.init) }
             }
             .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder], allowsMultipleSelection: false, onCompletion: handleFolderImport)
-            .alert("Could not open selection", isPresented: errorPresented) {
+            .alert("That didn’t work", isPresented: errorPresented) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
     }
