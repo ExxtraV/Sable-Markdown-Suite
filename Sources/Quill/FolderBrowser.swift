@@ -1052,6 +1052,12 @@ final class FolderBrowser: ObservableObject {
         show(folder)
     }
 
+    /// Shows where a file lives for this session: the whole Fiction Project when it belongs to one, or else its folder.
+    func visitHome(of file: URL) {
+        let folder = file.deletingLastPathComponent()
+        visit(FictionProject.enclosingProject(of: folder) ?? folder)
+    }
+
     /// Goes back to the writing folder (or to an empty desk when there is none).
     func endVisit() {
         guard visiting != nil else { return }
@@ -1089,13 +1095,13 @@ final class FolderBrowser: ObservableObject {
     }
 
     /// Keeps the desk in step with the open file. A file in the writing folder ends a visit and enters its project;
-    /// with no writing folder, the desk simply shows the file's own folder. A file elsewhere, with a writing folder
+    /// with no writing folder, the desk simply shows the file's own project or folder. A file elsewhere, with a writing folder
     /// set, changes nothing: the desk offers to show its folder instead of moving on its own.
     func follow(_ file: URL) {
         if let writingFolder {
             if visiting != nil, FolderMove.isInside(file, of: writingFolder) { endVisit() }
         } else if !isShown(file) {
-            visit(file.deletingLastPathComponent())
+            visitHome(of: file)
         }
         enterProject(containing: file)
     }
@@ -1544,9 +1550,9 @@ struct FolderBrowserSection: View {
                 Text("“\(file.deletingPathExtension().lastPathComponent)” is in \(file.deletingLastPathComponent().lastPathComponent), outside your writing folder.")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Show Folder") { browser.visit(file.deletingLastPathComponent()) }
+                Button("Show Folder") { browser.visitHome(of: file) }
                     .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    .help("Show this file's folder here until you go back. Your writing folder stays as it is.")
+                    .help("Show this file's folder, or its whole project, here until you go back. Your writing folder stays as it is.")
                     .accessibilityLabel("Show the folder of the open file")
             }
             .font(.caption).foregroundStyle(.secondary)

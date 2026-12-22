@@ -295,6 +295,16 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         browser.endVisit()
         precondition(browser.visiting == nil && same(browser.root, root) && same(browser.current, root), "Back to the writing folder on request")
 
+        // A file from a project elsewhere: its home is the whole project, not the folder it happens to be in
+        let away = try FictionProject.create(named: "Away", in: elsewhere, starterFiles: true)
+        let awayChapter = away.appendingPathComponent("Manuscript/Chapter 1.md")
+        browser.visitHome(of: awayChapter)
+        precondition(same(browser.root, away) && same(browser.projectURL, away) && browser.isChapter(awayChapter), "The desk shows its project and chapters")
+        browser.endVisit()
+        browser.visitHome(of: loose)
+        precondition(same(browser.root, elsewhere) && browser.projectURL == nil, "A file in no project still shows its folder")
+        browser.endVisit()
+
         // No writing folder at all: the desk shows the open file's own folder, and setup stops asking
         browser.forgetWritingFolder()
         precondition(browser.writingFolder == nil && browser.root == nil && browser.current == nil && browser.entries.isEmpty, "Forgetting empties the desk")
@@ -303,6 +313,10 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         precondition(fm.fileExists(atPath: mara.path) && fm.fileExists(atPath: loose.path), "No file is touched")
         browser.follow(loose)
         precondition(same(browser.root, elsewhere) && browser.visiting != nil, "With no writing folder the desk shows the file's folder")
+        browser.follow(awayChapter)
+        precondition(same(browser.projectURL, away), "…or its project")
+        browser.endVisit()
+        browser.follow(loose)
         let sibling = elsewhere.appendingPathComponent("Other.md")
         browser.follow(sibling)
         precondition(same(browser.root, elsewhere), "Another file in the same folder keeps it")

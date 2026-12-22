@@ -385,6 +385,11 @@ private struct ManuscriptTab: View {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([projectURL]) }
                     }
                     if browser.canLeaveProject { Divider(); Button("Leave Project") { browser.leaveProject() } }
+                    // A project outside the writing folder has nothing above it to leave to, only the way back.
+                    if browser.visiting != nil, let writing = browser.writingFolder {
+                        Divider()
+                        Button("Back to \(writing.lastPathComponent)") { browser.endVisit() }
+                    }
                 } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Project options")
             }
