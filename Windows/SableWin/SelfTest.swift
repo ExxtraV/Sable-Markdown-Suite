@@ -162,30 +162,34 @@ final class SelfTest {
     }
 
     private func room() {
-        for (name, start) in [("short", "One line."), ("long", (1...80).map { "Line \($0)." }.joined(separator: "\n"))] {
-            load(start)
-            let end = sable_text_length(), page = sable_page_height()
-            note("room \(name): page \(page), last line at \(sable_line_y(end)) from the top")
-            var at = sable_scroll_bottom()
-            note("room \(name): scrolled to the bottom \(at), last line at \(sable_line_y(end))")
-            at = sable_scroll_to(100_000)
-            note("room \(name): scrolled far \(at), last line at \(sable_line_y(end))")
-            sable_scroll_to(0)
-            sable_select(end, end)
-            note("room \(name): cursor sent to the end from the top \(sable_line_y(end))")
-            sable_scroll_to(max(0, at - page / 3))
-            let before = sable_line_y(sable_text_length())
+        let page = sable_page_height()
+        func last() -> Int32 { sable_line_y(sable_text_length()) }
+        load((1...80).map { "Line \($0)." }.joined(separator: "\n"))
+        let bottom = sable_scroll_bottom()
+        check(abs(last() - page / 2) < 40, "the last line scrolls up to the middle of the window (\(last()) of \(page) px)")
+
+        // Each way of writing at the end leaves the page still until the line comes near the bottom.
+        for start in [page / 2 - 6, page - 260] {
+            load((1...80).map { "Line \($0)." }.joined(separator: "\n"))
+            sable_scroll_to(bottom - (start - (page / 2 - 6)))
+            let before = last()
+            sable_click(sable_text_length())
+            let clicked = last()
+            sable_select(sable_text_length(), sable_text_length())
+            let selected = last()
             type("a")
-            let after = sable_line_y(sable_text_length())
             type("b")
-            note("room \(name): typing moves the last line from \(before) to \(after) to \(sable_line_y(sable_text_length()))")
-            var steps: [Int32] = []
-            for _ in 1...6 { type("\n"); type("c"); steps.append(sable_line_y(sable_text_length())) }
-            note("room \(name): new lines at \(steps)")
-            sable_scroll_bottom()
-            type("d")
-            note("room \(name): typing after scrolling to the bottom \(sable_line_y(sable_text_length()))")
+            check(abs(clicked - before) <= 1 && abs(last() - before) <= 1, "clicking and typing on the last line leave the page still (\(before), \(clicked), \(selected), \(last()) px)")
+            var steps = [last()]
+            for _ in 1...14 { type("\n"); steps.append(last()); type("c"); steps.append(last()) }
+            check(zip(steps, steps.dropFirst()).allSatisfy { $1 >= $0 - 1 }, "new lines move down the page without jumping back (\(steps))")
+            let gap = page - steps.last!
+            check(gap >= 100 && gap < 180, "the line being written keeps room beneath it (\(gap) px)")
         }
+        load("One line.")
+        sable_select(9, 9)
+        type(" More.")
+        check(last() == sable_line_y(0) && sable_line_y(0) > 0, "a short page stays put (\(last()) px)")
     }
 
     private func files() {

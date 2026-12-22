@@ -77,5 +77,6 @@ int32_t sable_page_height(void);
 /// Scroll, and give back where the page ended up.
 int32_t sable_scroll_to(int32_t y);
 int32_t sable_scroll_bottom(void);
+void sable_click(int32_t position);
 void sable_read_format(int32_t position, SableFormat *format);
 #endif

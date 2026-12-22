@@ -37,6 +37,8 @@ static ULONGLONG last_typed;
 
 static int scaled(int value) { return MulDiv(value, (int)dpi, 96); }
 static int zoomed(int value) { return MulDiv(scaled(value), sable_zoom(), 100); }
+static void set_room(int pixels);
+static int half_page(void);
 static int key_down(int key) { return (GetKeyState(key) & 0x8000) != 0; }
 
 // The text sits in one centered column. The control fills the window, so its scroll bar stays at the edge.
@@ -48,26 +50,76 @@ static void lay_out(void) {
     int margin = max(scaled(24), (int)(area.right - zoomed(700)) / 2);
     RECT column = {margin, scaled(36), max(margin + scaled(80), area.right - margin), area.bottom};
     SendMessageW(edit, EM_SETRECT, 0, (LPARAM)&column);
-    sable_begin_styling();
-    sable_end_styling();
+    set_room(half_page());
 }
 
-// Half a window of empty space under the last line, less a little, as on the Mac: the last line can be scrolled up to the
-// middle of the window. It belongs to the last paragraph, so it moves along when another becomes last.
-static void leave_room(void) {
+// The empty space under the last line is spacing after the last paragraph, so it moves along when another becomes last.
+// RichEdit counts it as part of the line, and scrolls to keep the whole line in view when you type there. So the room is
+// half a window, as on the Mac, only while scrolling. While typing it's what already shows below the line, which leaves
+// the page where it is.
+static float room;
+
+static float points(int pixels) { return (float)MulDiv(pixels, 72 * 100, (int)dpi) / (float)sable_zoom(); }
+static int page_height(void) {
     RECT area;
     GetClientRect(edit, &area);
+    return area.bottom;
+}
+static int half_page(void) { return max(0, page_height() / 2 - scaled(24)); }
+/// The least that stays empty under the line being written.
+static int breathing_room(void) { return min(scaled(84), half_page()); }
+static int line_top(int32_t position) {
+    POINTL point = {0, 0};
+    SendMessageW(edit, EM_POSFROMCHAR, (WPARAM)&point, position);
+    return (int)point.y;
+}
+static int scroll_position(void) {
+    POINT point = {0, 0};
+    SendMessageW(edit, EM_GETSCROLLPOS, 0, (LPARAM)&point);
+    return (int)point.y;
+}
+
+static void leave_room(void) {
     int32_t end = sable_text_length();
-    float room = (float)MulDiv(max(0, area.bottom / 2 - scaled(24)), 72 * 100, (int)dpi * sable_zoom()), now = 0;
     ITextRange *range = NULL;
     ITextPara *paragraph = NULL;
     if (FAILED(ITextDocument_Range(document, end, end, &range)) || !range) return;
     if (SUCCEEDED(ITextRange_GetPara(range, &paragraph)) && paragraph) {
+        float now = 0;
         ITextPara_GetSpaceAfter(paragraph, &now);
-        if (now != room) ITextPara_SetSpaceAfter(paragraph, room);
+        if (now - room > 0.5f || room - now > 0.5f) ITextPara_SetSpaceAfter(paragraph, room);
         ITextPara_Release(paragraph);
     }
     ITextRange_Release(range);
+}
+
+static void set_room(int pixels) {
+    float wanted = points(pixels);
+    if (wanted - room < 0.5f && room - wanted < 0.5f) return;
+    room = wanted;
+    sable_begin_styling();
+    sable_end_styling();
+}
+
+static int line_height(void) { return zoomed(40); }
+
+static void prepare_to_type(void) {
+    int below = page_height() - line_top(sable_text_length()) - line_height();
+    set_room(max(breathing_room(), min(half_page(), below)));
+}
+
+/// A new paragraph briefly has the room twice, which scrolls the page too far. Goes back to scrolling only as far as the
+/// cursor needs.
+static void settle(int before) {
+    int now = scroll_position();
+    if (now <= before) return;
+    int32_t start, end;
+    sable_get_selection(&start, &end);
+    int top = line_top(end) + now - before;
+    int wanted = before + max(0, top + line_height() + breathing_room() - page_height());
+    if (top < 0 || wanted >= now) return;
+    POINT point = {0, wanted};
+    SendMessageW(edit, EM_SETSCROLLPOS, 0, (LPARAM)&point);
 }
 
 static void paste_plain(void) { SendMessageW(edit, EM_PASTESPECIAL, CF_UNICODETEXT, 0); }
@@ -107,6 +159,25 @@ static LRESULT handle(HWND view, UINT message, WPARAM wide, LPARAM data);
 
 static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM data, UINT_PTR id, DWORD_PTR context) {
     (void)id; (void)context;
+    int types = 0, adds_lines = 0, before = 0;
+    if (depth == 0) {
+        switch (message) {
+        case WM_MOUSEWHEEL: case WM_VSCROLL: case WM_NCMOUSEMOVE: case WM_NCLBUTTONDOWN:
+            set_room(half_page());
+            break;
+        case WM_KEYDOWN:
+            types = wide != VK_PRIOR && wide != VK_NEXT && wide != VK_CONTROL && wide != VK_SHIFT;
+            adds_lines = wide == VK_RETURN || (wide == 'V' && key_down(VK_CONTROL)) || (wide == VK_INSERT && key_down(VK_SHIFT));
+            break;
+        case WM_CHAR: case WM_LBUTTONDOWN: types = 1; break;
+        case WM_PASTE: types = adds_lines = 1; break;
+        }
+    }
+    if (types) {
+        prepare_to_type();
+        before = scroll_position();
+        if (adds_lines) SendMessageW(edit, WM_SETREDRAW, FALSE, 0);
+    }
     depth++;
     LRESULT result = handle(view, message, wide, data);
     if (--depth == 0 && restyled) {
@@ -114,6 +185,11 @@ static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM d
         depth++;
         place_cursor();
         depth--;
+    }
+    if (types) settle(before);
+    if (adds_lines) {
+        SendMessageW(edit, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(edit, NULL, FALSE);
     }
     return result;
 }
@@ -495,30 +571,27 @@ void sable_read_cursor(int32_t *off_by, int32_t *height) {
     *height = (int32_t)(shown.rcCaret.bottom - shown.rcCaret.top);
 }
 
-int32_t sable_line_y(int32_t position) {
+int32_t sable_line_y(int32_t position) { return line_top(position); }
+int32_t sable_page_height(void) { return page_height(); }
+
+void sable_click(int32_t position) {
     POINTL point = {0, 0};
     SendMessageW(edit, EM_POSFROMCHAR, (WPARAM)&point, position);
-    return (int32_t)point.y;
-}
-
-int32_t sable_page_height(void) {
-    RECT area;
-    GetClientRect(edit, &area);
-    return (int32_t)area.bottom;
+    LPARAM at = MAKELPARAM(point.x + 1, point.y + scaled(8));
+    SendMessageW(edit, WM_LBUTTONDOWN, MK_LBUTTON, at);
+    SendMessageW(edit, WM_LBUTTONUP, 0, at);
 }
 
 int32_t sable_scroll_to(int32_t y) {
+    set_room(half_page());
     POINT point = {0, y};
     SendMessageW(edit, EM_SETSCROLLPOS, 0, (LPARAM)&point);
-    SendMessageW(edit, EM_GETSCROLLPOS, 0, (LPARAM)&point);
-    return (int32_t)point.y;
+    return scroll_position();
 }
 
 int32_t sable_scroll_bottom(void) {
     SendMessageW(edit, WM_VSCROLL, SB_BOTTOM, 0);
-    POINT point = {0, 0};
-    SendMessageW(edit, EM_GETSCROLLPOS, 0, (LPARAM)&point);
-    return (int32_t)point.y;
+    return scroll_position();
 }
 
 int32_t sable_column_width(void) {
