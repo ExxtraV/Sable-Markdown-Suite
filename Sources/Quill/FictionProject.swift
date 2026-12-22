@@ -108,13 +108,19 @@ enum ProjectGuide {
 
         ## Writing the manuscript
 
-        Use the **+** button → **New Chapter**. Sable numbers it for you. Your `#` headings appear in the **Outline** tab, and you can rename that tab to Chapters, Scenes, or anything else from its sliders button. Press ⇧⌘F for paragraph focus, or use the toolbar for reading mode and themes.
+        Use the **+** button → **New Chapter**. Sable numbers it for you. Press ⇧⌘F for paragraph focus, or use the toolbar for reading mode and themes.
 
-        Open the **Manuscript** tab at the top of the desk for your total word count, an optional goal with a progress bar, and every chapter with its length. Drag chapters to rearrange them; the order is saved in the project and your files are never renamed or changed. Other editors will still list them alphabetically.
+        The desk opens on the **Manuscript** tab: your chapters and nothing else, with your total word count above them. Click the total to set a goal. The open chapter's `#` headings are listed beneath it; click one to jump there. Drag chapters to rearrange them; the order is saved in the project and arranging never renames or moves a file. Other editors will still list them alphabetically.
+
+        For acts or parts, choose **New Act…** under your chapters and name it anything. Drag chapters onto its name to put them there, or drag the act to move everything in it. An act is a folder inside Manuscript, so a chapter you put in one moves into that folder. Everything else in the project is on the **Files** tab.
+
+        ## Looking something up
+
+        Press ⌃⌘L, type a few letters of a character, place, or note, and press Return. It opens as a card over your page, so you can check a detail and carry on from the same word. Press Esc to put the box away.
 
         ## Cards for characters, places, and ideas
 
-        Use **+** → **New Character** (or Location, or World Note). Each one starts from a template you can rewrite freely. Then hover the file in the desk and click the card icon, or Control-click → **Show as Card**.
+        Use **+** → **New Character** (or Location, or World Note). Each one starts from a template you can rewrite freely. Then hover the file on the desk's **Files** tab and click the card icon, or Control-click → **Show as Card**.
 
         - **Move it.** Drag a card and it snaps to the nearest corner of your page.
         - **Keep or tuck it.** The pin keeps a card open. Unpinned, it shrinks to a small tab and opens when you point at it.
@@ -445,11 +451,9 @@ struct FictionProject: Codable, Equatable, Sendable {
         return url
     }
 
-    /// "Chapter 4" when Chapter 1–3 exist.
+    /// "Chapter 4" when Chapter 1–3 exist, at the top of Manuscript or in folders inside it.
     static func nextChapterName(in project: URL) -> String {
-        let folder = folder(for: .chapter, in: project)
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        let numbers = names.compactMap { name -> Int? in
+        let numbers = ManuscriptStats.chapterNames(in: folder(for: .chapter, in: project)).compactMap { name -> Int? in
             let stem = (name as NSString).deletingPathExtension
             guard stem.lowercased().hasPrefix("chapter ") else { return nil }
             return Int(stem.dropFirst("chapter ".count).trimmingCharacters(in: .whitespaces))
@@ -465,8 +469,14 @@ struct ChapterStat: Equatable, Sendable, Identifiable {
     let words: Int
     let modified: Date?
     let size: Int
+    /// The folder inside Manuscript that holds it, like "Act One" or "Book 1/Act Two". Empty for a chapter at the top.
+    var folder = ""
+    /// The chapter's first `# Heading`, if it has one.
+    var heading: String? = nil
     var id: URL { url }
     var name: String { url.lastPathComponent }
+    /// Where it is inside Manuscript, which is how the saved chapter order names it. At the top that is just its file name.
+    var path: String { folder.isEmpty ? name : folder + "/" + name }
     var title: String { url.deletingPathExtension().lastPathComponent }
 }
 
@@ -493,20 +503,165 @@ enum ManuscriptStats {
         return result
     }
 
-    /// Reads the chapters in a folder. Files unchanged since `previous` (same date and size) reuse their old count.
-    static func load(folder: URL, order: [String]?, reusing previous: [ChapterStat] = []) -> [ChapterStat] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
+    // MARK: Chapters in folders
+
+    /// Paths inside Manuscript in reading order. What a folder holds always stays together, and a folder sits where the
+    /// saved order first mentions it or anything in it. Whatever the order doesn't mention follows in natural order,
+    /// files before folders, so a first "Act One" doesn't jump above the chapters already there.
+    static func arranged(_ paths: [String], order: [String]?) -> [String] {
+        // The best place given to each path, and to every folder on the way down to it.
+        var rank: [String: Int] = [:]
+        for (index, entry) in (order ?? []).enumerated() {
+            var key = ""
+            for part in entry.split(separator: "/") {
+                key += (key.isEmpty ? "" : "/") + part
+                if rank[key] == nil { rank[key] = index }
+            }
+        }
+        func arrange(_ group: [String], under prefix: String) -> [String] {
+            let children = Dictionary(grouping: group) { path in
+                prefix + String(path.dropFirst(prefix.count).prefix { $0 != "/" })
+            }
+            let keys = children.keys.sorted { a, b in
+                switch (rank[a], rank[b]) {
+                case let (left?, right?) where left != right: return left < right
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default:
+                    let fileFirst = isChapterFile(a)
+                    return fileFirst == isChapterFile(b) ? a.localizedStandardCompare(b) == .orderedAscending : fileFirst
+                }
+            }
+            return keys.flatMap { key -> [String] in
+                let inside = children[key] ?? []
+                return inside == [key] ? inside : arrange(inside.filter { $0 != key }, under: key + "/")
+            }
+        }
+        return arrange(Array(Set(paths)), under: "")
+    }
+
+    static func isChapterFile(_ path: String) -> Bool { fileExtensions.contains((path as NSString).pathExtension.lowercased()) }
+    private static func parent(of path: String) -> String { (path as NSString).deletingLastPathComponent }
+
+    /// The chapters and folders beside `path` in the same folder, itself included, in reading order.
+    static func siblings(of path: String, in paths: [String]) -> [String] {
+        let folder = parent(of: path), prefix = folder.isEmpty ? "" : folder + "/"
+        var seen = Set<String>()
+        return paths.filter { $0.hasPrefix(prefix) }
+            .map { prefix + String($0.dropFirst(prefix.count).prefix { $0 != "/" }) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// The full order after moving a chapter, or a folder with everything in it, to `index` among its siblings. `paths` is
+    /// in reading order. Nothing leaves its folder: that would mean moving a file, which the order never does.
+    static func moving(_ path: String, to index: Int, in paths: [String]) -> [String] {
+        let beside = siblings(of: path, in: paths)
+        guard beside.contains(path) else { return paths }
+        let order = moved(beside, path, to: beside[min(max(0, index), beside.count - 1)])
+        let folder = parent(of: path), prefix = folder.isEmpty ? "" : folder + "/"
+        let block = order.flatMap { sibling in paths.filter { $0 == sibling || $0.hasPrefix(sibling + "/") } }
+        guard let start = paths.firstIndex(where: { $0.hasPrefix(prefix) }) else { return paths }
+        let outside = paths.filter { !$0.hasPrefix(prefix) }
+        return Array(outside.prefix(start)) + block + Array(outside.dropFirst(start))
+    }
+
+    /// The order after a chapter's file moves into `folder` (empty for the top of Manuscript), at `index` among what is
+    /// there or else last. A folder left with nothing in it keeps its place as an empty one.
+    static func placing(_ path: String, in folder: String, at index: Int? = nil, in paths: [String]) -> [String] {
+        let old = parent(of: path), new = (folder.isEmpty ? "" : folder + "/") + (path as NSString).lastPathComponent
+        guard old != folder, let position = paths.firstIndex(of: path) else { return paths }
+        var order = paths
+        if !old.isEmpty, !paths.contains(where: { $0 != path && $0.hasPrefix(old + "/") }) { order[position] = old } else { order.remove(at: position) }
+        if let empty = order.firstIndex(of: folder) { order[empty] = new }
+        else if !folder.isEmpty, let last = order.lastIndex(where: { $0.hasPrefix(folder + "/") }) { order.insert(new, at: last + 1) }
+        else { order.append(new) }
+        return index.map { moving(new, to: $0, in: order) } ?? order
+    }
+
+    /// A name to offer for a new act: the one after the last there is, counted the way the writer counts them.
+    static func nextActName(after folders: [String]) -> String {
+        let words = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+        var word = "Act", number = 0, digits = false
+        for name in folders {
+            let parts = name.split(separator: " ")
+            guard parts.count == 2, ["act", "part"].contains(parts[0].lowercased()) else { continue }
+            let spelled = words.firstIndex { $0.lowercased() == parts[1].lowercased() }.map { $0 + 1 }
+            guard let found = spelled ?? Int(parts[1]), found > number else { continue }
+            word = String(parts[0]); number = found; digits = spelled == nil
+        }
+        return "\(word) " + (digits || number >= words.count ? String(number + 1) : words[number])
+    }
+
+    /// The saved order after a chapter or folder is renamed, so it and everything in it keep their places.
+    static func renaming(_ old: String, to new: String, in order: [String]) -> [String] {
+        order.map { $0 == old ? new : ($0.hasPrefix(old + "/") ? new + $0.dropFirst(old.count) : $0) }
+    }
+
+    /// The name a chapter list shows beside the number `position`: its heading, or its file's name without one. A heading
+    /// that only repeats the number, like "Chapter 2: Low Tide" in second place, shows as "Low Tide".
+    static func label(heading: String?, fileTitle: String, position: Int) -> String {
+        guard let heading = heading?.trimmingCharacters(in: .whitespaces), !heading.isEmpty else { return fileTitle }
+        guard let match = heading.range(of: "^chapter\\s+\(position)\\s*[:.–—-]\\s*", options: [.regularExpression, .caseInsensitive]),
+              match.upperBound < heading.endIndex else { return heading }
+        return String(heading[match.upperBound...])
+    }
+
+    /// The first `# Heading` below a chapter's front matter, when it comes before anything else.
+    static func heading(in text: String) -> String? {
+        let first = FrontMatter.parse(text).body.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let first, first.hasPrefix("# ") else { return nil }
+        let title = first.dropFirst(2).trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? nil : title
+    }
+
+    /// Every chapter file in Manuscript and the folders inside it, with the folder each is in.
+    private static func files(in folder: URL, under path: String = "", depth: Int = 0) -> [(url: URL, folder: String)] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isPackageKey, .contentModificationDateKey, .fileSizeKey]
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
-        let files = urls.filter { fileExtensions.contains($0.pathExtension.lowercased()) && (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
-        let byName = Dictionary(uniqueKeysWithValues: files.map { ($0.lastPathComponent, $0) })
-        let cache = Dictionary(previous.map { ($0.url.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
-        return orderedNames(Array(byName.keys), order: order).compactMap { name in
-            guard let url = byName[name] else { return nil }
-            let values = try? url.resourceValues(forKeys: Set(keys))
+        return urls.flatMap { url -> [(url: URL, folder: String)] in
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .isPackageKey])
+            if values?.isDirectory == true, values?.isPackage != true, depth < 8 {
+                return files(in: url, under: path.isEmpty ? url.lastPathComponent : path + "/" + url.lastPathComponent, depth: depth + 1)
+            }
+            return values?.isRegularFile == true && fileExtensions.contains(url.pathExtension.lowercased()) ? [(url, path)] : []
+        }
+    }
+
+    /// Folders inside Manuscript with no chapters in them or beneath them: an act that has a name and nothing else yet.
+    private static func emptyFolders(in folder: URL, under path: String = "", depth: Int = 0) -> [String] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [.skipsHiddenFiles])) ?? []
+        return urls.flatMap { url -> [String] in
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            guard values?.isDirectory == true, values?.isPackage != true, depth < 8 else { return [] }
+            let inside = path.isEmpty ? url.lastPathComponent : path + "/" + url.lastPathComponent
+            let deeper = emptyFolders(in: url, under: inside, depth: depth + 1)
+            return deeper.isEmpty && files(in: url, depth: depth + 1).isEmpty ? [inside] : deeper
+        }
+    }
+
+    /// Everything the chapter list shows, in reading order: each chapter's path, and each folder still without any.
+    static func paths(in folder: URL, order: [String]?) -> [String] {
+        let chapters = files(in: folder).map { $0.folder.isEmpty ? $0.url.lastPathComponent : $0.folder + "/" + $0.url.lastPathComponent }
+        return arranged(chapters + emptyFolders(in: folder), order: order)
+    }
+
+    static func chapterNames(in folder: URL) -> [String] { files(in: folder).map { $0.url.lastPathComponent } }
+
+    /// Reads the chapters in a folder and the folders inside it. Files unchanged since `previous` (same date and size)
+    /// reuse their old count.
+    static func load(folder: URL, order: [String]?, reusing previous: [ChapterStat] = []) -> [ChapterStat] {
+        let found = files(in: folder).map { ChapterStat(url: $0.url, words: 0, modified: nil, size: 0, folder: $0.folder) }
+        let byPath = Dictionary(found.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let cache = Dictionary(previous.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        return arranged(Array(byPath.keys), order: order).compactMap { path in
+            guard let file = byPath[path] else { return nil }
+            let values = try? file.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let modified = values?.contentModificationDate, size = values?.fileSize ?? 0
-            if let old = cache[name], old.modified == modified, old.size == size { return ChapterStat(url: url, words: old.words, modified: modified, size: size) }
-            let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            return ChapterStat(url: url, words: wordCount(in: text), modified: modified, size: size)
+            if let old = cache[path], old.modified == modified, old.size == size {
+                return ChapterStat(url: file.url, words: old.words, modified: modified, size: size, folder: file.folder, heading: old.heading)
+            }
+            let text = (try? String(contentsOf: file.url, encoding: .utf8)) ?? ""
+            return ChapterStat(url: file.url, words: wordCount(in: text), modified: modified, size: size, folder: file.folder, heading: heading(in: text))
         }
     }
 }

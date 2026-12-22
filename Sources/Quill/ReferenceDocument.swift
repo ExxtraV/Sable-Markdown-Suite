@@ -131,7 +131,7 @@ final class ParallelDocument: NSDocument, ObservableObject {
         guard FileManager.default.fileExists(atPath: to.deletingLastPathComponent().path) else {
             throw CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "The folder “\(to.deletingLastPathComponent().lastPathComponent)” isn’t there any more. Use Save As… to choose where the file goes."])
         }
-        try SafeFile.move(from: from, to: to)
+        try FolderMove.coordinatedMove(from: from, to: to)
     }
 
     /// Writes a file that was deleted outside Sable back where it was.

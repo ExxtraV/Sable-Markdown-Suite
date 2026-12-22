@@ -188,8 +188,37 @@ enum FolderMove {
         return plan
     }
 
-    /// Coordinated so an open document is told its file moved and follows it.
+    /// Coordinated so whoever has the file open is told it moved and follows it. Sable's own documents answer that on
+    /// the main thread, so a move made there would wait for them forever: they are moved along with the file instead.
     static func coordinatedMove(from: URL, to: URL) throws {
+        guard Thread.isMainThread else { return try coordinate(from: from, to: to) }
+        try MainActor.assumeIsolated { try moveWithOpenDocuments(from: from, to: to) }
+    }
+
+    /// Takes the open documents at `from` (or inside it) out of macOS's file tracking for the length of the move, then
+    /// points them at the new place and puts them back. A failed move leaves them as they were. Unsaved words stay in
+    /// the document, and its next save goes to the new place.
+    @MainActor private static func moveWithOpenDocuments(from: URL, to: URL) throws {
+        let open = NSFileCoordinator.filePresenters.compactMap { $0 as? NSDocument }.filter { document in
+            document.fileURL.map { isInside($0, of: from) } ?? false
+        }
+        for document in open { NSFileCoordinator.removeFilePresenter(document) }
+        defer {
+            for document in open {
+                // Setting `fileURL` may have registered the document already; once is enough.
+                NSFileCoordinator.removeFilePresenter(document)
+                NSFileCoordinator.addFilePresenter(document)
+            }
+        }
+        try coordinate(from: from, to: to)
+        for document in open {
+            guard let old = document.fileURL else { continue }
+            document.fileURL = rewrite(old, moves: [(from, to)])
+            for controller in document.windowControllers { controller.synchronizeWindowTitleWithDocumentName() }
+        }
+    }
+
+    private static func coordinate(from: URL, to: URL) throws {
         var coordinationError: NSError?
         var moveError: Error?
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: from, options: .forMoving,
@@ -585,9 +614,10 @@ final class FolderBrowser: ObservableObject {
     var visibleEntries: [BrowserRow] {
         func ordered(_ entries: [BrowserEntry], parent: URL?) -> [BrowserEntry] {
             // The Manuscript folder keeps the order the writer gave their chapters, whatever the desk's sort says.
-            if let parent, isManuscript(parent), let order = project?.chapterOrder {
-                let byName = Dictionary(entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-                return ManuscriptStats.orderedNames(entries.map(\.name), order: order).compactMap { byName[$0] }
+            if let parent, let order = project?.chapterOrder, isManuscript(parent) || chapterPath(of: parent) != nil {
+                let prefix = chapterPath(of: parent).map { $0 + "/" } ?? ""
+                let byPath = Dictionary(entries.map { (prefix + $0.name, $0) }, uniquingKeysWith: { first, _ in first })
+                return ManuscriptStats.arranged(Array(byPath.keys), order: order).compactMap { byPath[$0] }
             }
             let sorted = FolderListing.sorted(entries, by: sort, foldersFirst: foldersFirst)
             let arranged = (marks.pinned.isEmpty && manuscriptURL == nil) ? sorted : sorted.filter(isPinned) + sorted.filter { !isPinned($0.url) }
@@ -755,10 +785,9 @@ final class FolderBrowser: ObservableObject {
         expanded = Set(expanded.map { FolderMove.rewrite($0, moves: moves) })
         if selection == entry.url { selection = target }
         // A renamed chapter keeps its place in the manuscript.
-        if projectURL != nil, isManuscript(entry.url.deletingLastPathComponent()), var order = project?.chapterOrder,
-           let index = order.firstIndex(of: entry.name) {
-            order[index] = target.lastPathComponent
-            try? setChapterOrder(order)
+        if projectURL != nil, let order = project?.chapterOrder, let old = chapterPath(of: entry.url), let new = chapterPath(of: target) {
+            let renamed = ManuscriptStats.renaming(old, to: new, in: order)
+            if renamed != order { try? setChapterOrder(renamed) }
         }
         reload()
         return target
@@ -870,27 +899,50 @@ final class FolderBrowser: ObservableObject {
 
     // MARK: Chapters (reordering from the Files tab uses the same saved order as the Manuscript tab)
     func isChapter(_ url: URL) -> Bool {
-        guard isManuscript(url.deletingLastPathComponent()) else { return false }
+        guard chapterPath(of: url) != nil else { return false }
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
-    /// The Manuscript folder's entries in the order the writer arranged them.
-    func chapterNames() -> [String] {
-        guard let manuscriptURL else { return [] }
-        let names = ((try? FolderListing.entries(at: manuscriptURL)) ?? []).map(\.name)
-        return ManuscriptStats.orderedNames(names, order: project?.chapterOrder)
+    /// Where something is inside the Manuscript folder ("Act One/Chapter 2.md"), or nil when it isn't in there.
+    func chapterPath(of url: URL) -> String? { manuscriptURL.flatMap { FolderMarks.key(for: url, in: $0) } }
+    /// What is in the Manuscript folder, or in `folder` inside it, in the order the writer arranged it.
+    func chapterNames(in folder: URL? = nil) -> [String] {
+        guard let folder = folder ?? manuscriptURL else { return [] }
+        let prefix = chapterPath(of: folder).map { $0 + "/" } ?? ""
+        let paths = ((try? FolderListing.entries(at: folder)) ?? []).map { prefix + $0.name }
+        return ManuscriptStats.arranged(paths, order: project?.chapterOrder).map { String($0.dropFirst(prefix.count)) }
     }
     func reorderChapter(_ url: URL, onto target: URL) throws {
-        let names = chapterNames()
-        let order = ManuscriptStats.moved(names, url.lastPathComponent, to: target.lastPathComponent)
-        guard order != names else { return }
-        try setChapterOrder(order)
+        guard let index = chapterNames(in: target.deletingLastPathComponent()).firstIndex(of: target.lastPathComponent) else { return }
+        try moveChapter(url, to: index)
+    }
+    /// Moves a chapter among the files and folders beside it. The whole manuscript's order is saved, so chapters inside
+    /// folders keep theirs.
+    func moveChapter(_ url: URL, to index: Int) throws {
+        guard let manuscriptURL, chapterPath(of: url) != nil else { return }
+        let folder = url.deletingLastPathComponent(), prefix = chapterPath(of: folder).map { $0 + "/" } ?? ""
+        let beside = chapterNames(in: folder)
+        guard !beside.isEmpty else { return }
+        let order = ManuscriptStats.moved(beside, url.lastPathComponent, to: beside[min(max(0, index), beside.count - 1)])
+        guard order != beside else { return }
+        // Everything already arranged, with this folder's part written out again in its new order.
+        let everything = ManuscriptStats.paths(in: manuscriptURL, order: project?.chapterOrder)
+        let known = everything.filter { !$0.hasPrefix(prefix) }
+        let start = everything.firstIndex { $0.hasPrefix(prefix) } ?? known.count
+        let block = order.flatMap { name -> [String] in
+            let inside = everything.filter { $0.hasPrefix(prefix + name + "/") }
+            return inside.isEmpty ? [prefix + name] : inside
+        }
+        try setChapterOrder(Array(known.prefix(start)) + block + Array(known.dropFirst(start)))
         reload()
     }
-    func moveChapter(_ url: URL, to index: Int) throws {
-        let names = chapterNames()
-        guard !names.isEmpty else { return }
-        try reorderChapter(url, onto: manuscriptURL!.appendingPathComponent(names[min(max(0, index), names.count - 1)]))
+
+    /// Moves a chapter's file into a folder inside Manuscript (empty for the top), at `index` among what is there or last.
+    func placeChapter(_ url: URL, in folder: String, at index: Int? = nil) throws {
+        guard let manuscriptURL, let path = chapterPath(of: url) else { return }
+        let order = ManuscriptStats.placing(path, in: folder, at: index, in: ManuscriptStats.paths(in: manuscriptURL, order: project?.chapterOrder))
+        try move([url], into: folder.isEmpty ? manuscriptURL : manuscriptURL.appendingPathComponent(folder, isDirectory: true))
+        try setChapterOrder(order)
     }
 
     /// Creates a file or folder and refreshes whichever list is showing it.
@@ -1037,6 +1089,12 @@ final class FolderBrowser: ObservableObject {
         show(folder)
     }
 
+    /// Shows where a file lives for this session: the whole Fiction Project when it belongs to one, or else its folder.
+    func visitHome(of file: URL) {
+        let folder = file.deletingLastPathComponent()
+        visit(FictionProject.enclosingProject(of: folder) ?? folder)
+    }
+
     /// Goes back to the writing folder (or to an empty desk when there is none).
     func endVisit() {
         guard visiting != nil else { return }
@@ -1074,13 +1132,13 @@ final class FolderBrowser: ObservableObject {
     }
 
     /// Keeps the desk in step with the open file. A file in the writing folder ends a visit and enters its project;
-    /// with no writing folder, the desk simply shows the file's own folder. A file elsewhere, with a writing folder
+    /// with no writing folder, the desk simply shows the file's own project or folder. A file elsewhere, with a writing folder
     /// set, changes nothing: the desk offers to show its folder instead of moving on its own.
     func follow(_ file: URL) {
         if let writingFolder {
             if visiting != nil, FolderMove.isInside(file, of: writingFolder) { endVisit() }
         } else if !isShown(file) {
-            visit(file.deletingLastPathComponent())
+            visitHome(of: file)
         }
         enterProject(containing: file)
     }
@@ -1326,7 +1384,7 @@ final class FolderBrowser: ObservableObject {
     /// for their folders (including folders inside them, like Characters/Villains).
     func projectItem(forFolder url: URL) -> NewProjectItem? {
         guard let projectURL, FolderMove.isInside(url, of: projectURL), url.standardizedFileURL.path != projectURL.standardizedFileURL.path else { return nil }
-        if isManuscript(url) { return .chapter }
+        if isManuscript(url) || chapterPath(of: url) != nil { return .chapter }
         switch CardParsing.kindByLocation(url.appendingPathComponent("x.md"), projectRoot: projectURL) {
         case .character?: return .character
         case .location?: return .location
@@ -1529,9 +1587,9 @@ struct FolderBrowserSection: View {
                 Text("“\(file.deletingPathExtension().lastPathComponent)” is in \(file.deletingLastPathComponent().lastPathComponent), outside your writing folder.")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Show Folder") { browser.visit(file.deletingLastPathComponent()) }
+                Button("Show Folder") { browser.visitHome(of: file) }
                     .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    .help("Show this file's folder here until you go back. Your writing folder stays as it is.")
+                    .help("Show this file's folder, or its whole project, here until you go back. Your writing folder stays as it is.")
                     .accessibilityLabel("Show the folder of the open file")
             }
             .font(.caption).foregroundStyle(.secondary)
@@ -2415,7 +2473,7 @@ private struct BrowserRowView: View {
             if inProject && isMarkdown { Button("Show as card") { showCard(entry.url) } }
         }
         if browser.isChapter(entry.url) {
-            let names = browser.chapterNames()
+            let names = browser.chapterNames(in: entry.url.deletingLastPathComponent())
             let index = names.firstIndex(of: entry.name) ?? 0
             if index > 0 { Button("Move chapter up") { try? browser.moveChapter(entry.url, to: index - 1) } }
             if index < names.count - 1 { Button("Move chapter down") { try? browser.moveChapter(entry.url, to: index + 1) } }
@@ -2502,7 +2560,7 @@ private struct BrowserRowView: View {
     /// Reordering without dragging, for chapters in the Manuscript folder.
     @ViewBuilder
     private var chapterMenu: some View {
-        let names = browser.chapterNames()
+        let names = browser.chapterNames(in: entry.url.deletingLastPathComponent())
         let index = names.firstIndex(of: entry.name) ?? 0
         Divider()
         Button("Move Chapter Up") { try? browser.moveChapter(entry.url, to: index - 1) }.disabled(index == 0)

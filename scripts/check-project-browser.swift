@@ -51,6 +51,36 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         try fm.removeItem(at: ninth)   // keep the later chapter-order checks tidy
         do { _ = try browser.createProjectItem(.character, named: "Escape", in: root); preconditionFailure() } catch FolderMoveError.outsideRoot {}
 
+        // Chapters in folders inside Manuscript
+        let act = manuscript.appendingPathComponent("Act One")
+        try fm.createDirectory(at: act, withIntermediateDirectories: true)
+        precondition(browser.projectItem(forFolder: act) == .chapter, "A folder inside Manuscript adds chapters")
+        for name in ["Chapter 5.md", "Chapter 6.md"] { try "# \(name)\n".write(to: act.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        let fifth = act.appendingPathComponent("Chapter 5.md"), sixth = act.appendingPathComponent("Chapter 6.md")
+        precondition(browser.isChapter(fifth) && !browser.isChapter(act) && browser.chapterPath(of: fifth) == "Act One/Chapter 5.md" && browser.chapterPath(of: manuscript) == nil)
+        try browser.moveChapter(sixth, to: 0)
+        precondition(browser.chapterNames(in: act) == ["Chapter 6.md", "Chapter 5.md"] && browser.project?.chapterOrder == ["Chapter 1.md", "Act One/Chapter 6.md", "Act One/Chapter 5.md"], "\(browser.project?.chapterOrder ?? [])")
+        try browser.moveChapter(manuscript.appendingPathComponent("Chapter 1.md"), to: 1)
+        precondition(browser.project?.chapterOrder == ["Act One/Chapter 6.md", "Act One/Chapter 5.md", "Chapter 1.md"], "The folder keeps its own order when something beside it moves")
+        // Putting a chapter in an act moves its file there; taking it out moves it back
+        let loner = manuscript.appendingPathComponent("Chapter 1.md")
+        try browser.placeChapter(loner, in: "Act One", at: 0)
+        precondition(!fm.fileExists(atPath: loner.path) && fm.fileExists(atPath: act.appendingPathComponent("Chapter 1.md").path))
+        precondition(browser.project?.chapterOrder == ["Act One/Chapter 1.md", "Act One/Chapter 6.md", "Act One/Chapter 5.md"], "\(browser.project?.chapterOrder ?? [])")
+        try "taken".write(to: loner, atomically: true, encoding: .utf8)
+        do { try browser.placeChapter(act.appendingPathComponent("Chapter 1.md"), in: ""); preconditionFailure("A taken name is refused") } catch FolderMoveError.exists {}
+        precondition(browser.project?.chapterOrder?.first == "Act One/Chapter 1.md", "A refused move leaves the order alone")
+        try fm.removeItem(at: loner)
+        try browser.placeChapter(act.appendingPathComponent("Chapter 1.md"), in: "")
+        precondition(fm.fileExists(atPath: loner.path) && browser.project?.chapterOrder == ["Act One/Chapter 6.md", "Act One/Chapter 5.md", "Chapter 1.md"])
+        let part = try browser.rename(BrowserEntry(url: act, isDirectory: true), to: "Part One")
+        precondition(browser.project?.chapterOrder == ["Part One/Chapter 6.md", "Part One/Chapter 5.md", "Chapter 1.md"], "Renaming the folder keeps its chapters' places")
+        try fm.removeItem(at: part)
+        var untouched = FictionProject.load(project)!
+        untouched.chapterOrder = nil
+        try FictionProject.writeMarker(untouched, in: project)
+        try browser.setWordGoal(nil)   // reads the project again
+
         // Chapter order and goal are saved in the project, and a renamed chapter keeps its place
         precondition(browser.project?.chapterOrder == nil && browser.project?.wordGoal == nil)
         let second = try browser.createProjectItem(.chapter, named: "Chapter 2")
@@ -276,6 +306,16 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         browser.endVisit()
         precondition(browser.visiting == nil && same(browser.root, root) && same(browser.current, root), "Back to the writing folder on request")
 
+        // A file from a project elsewhere: its home is the whole project, not the folder it happens to be in
+        let away = try FictionProject.create(named: "Away", in: elsewhere, starterFiles: true)
+        let awayChapter = away.appendingPathComponent("Manuscript/Chapter 1.md")
+        browser.visitHome(of: awayChapter)
+        precondition(same(browser.root, away) && same(browser.projectURL, away) && browser.isChapter(awayChapter), "The desk shows its project and chapters")
+        browser.endVisit()
+        browser.visitHome(of: loose)
+        precondition(same(browser.root, elsewhere) && browser.projectURL == nil, "A file in no project still shows its folder")
+        browser.endVisit()
+
         // No writing folder at all: the desk shows the open file's own folder, and setup stops asking
         browser.forgetWritingFolder()
         precondition(browser.writingFolder == nil && browser.root == nil && browser.current == nil && browser.entries.isEmpty, "Forgetting empties the desk")
@@ -284,6 +324,10 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         precondition(fm.fileExists(atPath: mara.path) && fm.fileExists(atPath: loose.path), "No file is touched")
         browser.follow(loose)
         precondition(same(browser.root, elsewhere) && browser.visiting != nil, "With no writing folder the desk shows the file's folder")
+        browser.follow(awayChapter)
+        precondition(same(browser.projectURL, away), "…or its project")
+        browser.endVisit()
+        browser.follow(loose)
         let sibling = elsewhere.appendingPathComponent("Other.md")
         browser.follow(sibling)
         precondition(same(browser.root, elsewhere), "Another file in the same folder keeps it")

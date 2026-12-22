@@ -958,6 +958,7 @@ struct WritingActions {
     var revisions: () -> Void = {}
     var saveSnapshot: () -> Void = {}
     var storyTimeline: () -> Void = {}
+    var lookUp: () -> Void = {}
     var customizeToolbar: () -> Void = {}
 }
 struct WritingActionsKey: FocusedValueKey { typealias Value = WritingActions }
@@ -1031,6 +1032,7 @@ struct WritingCommands: Commands {
             Toggle("Check Spelling & Grammar as I Type", isOn: $spellCheckEnabled)
             Toggle("Prose Suggestions", isOn: $reviewProse)
             if !light {
+                Button("Look Up in Your World…") { actions?.lookUp() }.keyboardShortcut("l", modifiers: [.command, .control]).disabled(actions?.canExportManuscript != true)
                 Button("Tag Scene…") { actions?.tagScene() }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(actions == nil)
             }
             Divider()

@@ -94,6 +94,16 @@ import PDFKit
         precondition(ManuscriptExport.chapters(project: project, include: ["Chapter 2.md", "Chapter 3.md"]).map(\.title) == ["Three", "Two"], "…and can be limited to a selection")
         precondition(ManuscriptExport.chapters(project: project).allSatisfy { !$0.body.contains("---") && !$0.body.contains("location") }, "Tag blocks never reach the export")
 
+        // Chapters in folders inside Manuscript are part of the book
+        let actOne = manuscript.appendingPathComponent("Act One", isDirectory: true)
+        try FileManager.default.createDirectory(at: actOne, withIntermediateDirectories: true)
+        try "# Inner\n\nFourth.".write(to: actOne.appendingPathComponent("Chapter 1.md"), atomically: true, encoding: .utf8)
+        try FictionProject.setChapterOrder(["Chapter 3.md", "Act One/Chapter 1.md", "Chapter 1.md", "Chapter 2.md"], in: project)
+        precondition(ManuscriptExport.chapters(project: project).map(\.title) == ["Three", "Inner", "One", "Two"], "…in their place in the order")
+        precondition(ManuscriptExport.chapters(project: project, include: ["Act One/Chapter 1.md"]).map(\.title) == ["Inner"], "Two files with one name are told apart by folder")
+        try FileManager.default.removeItem(at: actOne)
+        try FictionProject.setChapterOrder(["Chapter 3.md", "Chapter 1.md", "Chapter 2.md"], in: project)
+
         // Another folder of the project can stand in for Manuscript: a second book, an older draft.
         let second = project.appendingPathComponent("Notes/Book Two", isDirectory: true)
         try FileManager.default.createDirectory(at: second.appendingPathComponent("Part 10"), withIntermediateDirectories: true)

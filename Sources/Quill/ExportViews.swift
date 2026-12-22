@@ -261,7 +261,7 @@ struct ExportSheet: View {
         guard folder?.id == chosenFolder?.id else { return }
         if folder?.isManuscript != false {
             for (name, markdown) in unsaved {
-                if let index = loaded.firstIndex(where: { $0.name == name }) { loaded[index] = ManuscriptExport.chapter(named: name, markdown: markdown) }
+                if let index = loaded.firstIndex(where: { $0.name == name }) { loaded[index] = ManuscriptExport.chapter(at: name, markdown: markdown) }
             }
         }
         chapters = loaded

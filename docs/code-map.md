@@ -8,6 +8,7 @@ A map of Sable's source for anyone changing it. [CONTRIBUTING.md](../CONTRIBUTIN
 - `Sources/QuillCore/FocusParagraph.swift`: Markdown paragraph boundaries for focus mode.
 - `Sources/Quill/ZoomSteps.swift`: zoom limits and how the mouse wheel steps through them.
 - `Sources/Quill/DeskQuieting.swift`, `Sources/Quill/QuietDesk.swift`: when the writing desk fades during steady typing and what brings it back. `scripts/check-desk-quieting.swift` checks it.
+- `Sources/Quill/LookUp.swift`, `Sources/Quill/LookUpView.swift`: the look-up box (⌃⌘L) that finds a card or note by a few letters of its name. `scripts/check-look-up.swift` checks what it lists and how it ranks.
 - `Sources/Quill/Presence.swift`: whether Sable is the app in use; the drifting backgrounds, the name shimmer, and the background file checks rest when it isn't. `scripts/check-presence.swift` checks it.
 - `Sources/Quill/AmbientLayers.swift`: the drifting motes and Cosmic's nebula haze, drawn as layers that Core Animation moves, so the app does no work per frame. `scripts/check-ambient.swift` checks that the animations follow the motes' and clouds' paths.
 - `Sources/Quill/FolderBrowser.swift`: folder access, file filtering, navigation, file menu, and the session-only view of a file's folder.
