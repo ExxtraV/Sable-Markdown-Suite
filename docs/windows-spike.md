@@ -36,7 +36,7 @@ endings, null bytes) opens for reading only.
 RichEdit places the cursor before the line is restyled, so `place_cursor` in `host.c` puts it back afterwards. Without
 that it sat inside the word when a line became a header.
 
-On GitHub's runner a keystroke in the middle of a 100,000-word file took about 5.5 ms, painting included. Only characters
+On GitHub's runner a keystroke in the middle of a 100,000-word file took 5 to 7 ms depending on the run, painting included. Only characters
 whose look changed are repainted. `Editor` hands
 QuillCore a copy of just the lines being restyled, because Foundation on Windows is expected to convert the whole text
 for each regular-expression search. The cost of passing the whole manuscript, as the Mac editor does, hasn't been measured.
