@@ -318,6 +318,94 @@ static LRESULT CALLBACK find_proc(HWND view, UINT message, WPARAM wide, LPARAM d
     return DefSubclassProc(view, message, wide, data);
 }
 
+// MARK: Menu bar colors
+
+// Windows draws the menu bar light whatever the title bar does, and has no documented way to change that. What follows are
+// the messages it sends itself while drawing one. Should a later Windows stop sending them, the bar just goes back to
+// its usual look.
+enum { DRAW_MENU_BAR = 0x0091, DRAW_MENU_BAR_ITEM = 0x0092 };
+typedef struct { HMENU menu; HDC canvas; DWORD flags; } MenuBarDrawing;
+typedef struct { DRAWITEMSTRUCT item; MenuBarDrawing bar; int position; } MenuBarItemDrawing; // more follows, unused here
+
+static COLORREF tinted(int percent) {
+    #define MIX(part) (BYTE)((part(paper) * (100 - percent) + part(ink) * percent) / 100)
+    return RGB(MIX(GetRValue), MIX(GetGValue), MIX(GetBValue));
+    #undef MIX
+}
+
+/// A high contrast theme's colors were chosen for a reason, so they stay.
+static int colors_menu_bar(void) {
+    HIGHCONTRASTW contrast = {0};
+    contrast.cbSize = sizeof contrast;
+    return !(SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof contrast, &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON));
+}
+
+static void fill(HDC canvas, const RECT *area, COLORREF color) {
+    HBRUSH brush = CreateSolidBrush(color);
+    FillRect(canvas, area, brush);
+    DeleteObject(brush);
+}
+
+/// Where the bar is, measured from the window's own corner.
+static int menu_bar_area(RECT *area) {
+    MENUBARINFO info = {0};
+    RECT frame;
+    info.cbSize = sizeof info;
+    if (!GetMenuBarInfo(window, OBJID_MENU, 0, &info)) return 0;
+    GetWindowRect(window, &frame);
+    *area = info.rcBar;
+    OffsetRect(area, -frame.left, -frame.top);
+    return 1;
+}
+
+static void draw_menu_bar_item(const MenuBarItemDrawing *drawing) {
+    WCHAR title[64] = L"";
+    MENUITEMINFOW info = {0};
+    info.cbSize = sizeof info;
+    info.fMask = MIIM_STRING;
+    info.dwTypeData = title;
+    info.cch = 63;
+    GetMenuItemInfoW(drawing->bar.menu, (UINT)drawing->position, TRUE, &info);
+    UINT state = drawing->item.itemState;
+    RECT area = drawing->item.rcItem;
+    HDC canvas = drawing->bar.canvas;
+    fill(canvas, &area, state & ODS_SELECTED ? tinted(20) : state & ODS_HOTLIGHT ? tinted(12) : paper);
+    SetBkMode(canvas, TRANSPARENT);
+    SetTextColor(canvas, state & (ODS_INACTIVE | ODS_GRAYED | ODS_DISABLED) ? tinted(60) : ink);
+    DrawTextW(canvas, title, -1, &area, DT_CENTER | DT_SINGLELINE | DT_VCENTER | (state & ODS_NOACCEL ? DT_HIDEPREFIX : 0));
+}
+
+/// Windows leaves a pale line between the bar and the page.
+static void cover_menu_line(void) {
+    RECT line;
+    if (!menu_bar_area(&line)) return;
+    line.top = line.bottom;
+    line.bottom += 1;
+    HDC canvas = GetWindowDC(window);
+    fill(canvas, &line, paper);
+    ReleaseDC(window, canvas);
+}
+
+/// The menus that drop down follow the app's preferred mode, which Windows offers only by number.
+static void color_drop_downs(int dark) {
+    HMODULE themes = GetModuleHandleW(L"uxtheme.dll");
+    if (!themes) return;
+    int (WINAPI *prefer)(int) = (int (WINAPI *)(int))(void *)GetProcAddress(themes, MAKEINTRESOURCEA(135));
+    void (WINAPI *flush)(void) = (void (WINAPI *)(void))(void *)GetProcAddress(themes, MAKEINTRESOURCEA(136));
+    if (prefer) prefer(dark ? 2 : 3);
+    if (flush) flush();
+}
+
+uint32_t sable_menu_bar_color(void) {
+    RECT area;
+    RedrawWindow(window, NULL, NULL, RDW_FRAME | RDW_INVALIDATE | RDW_UPDATENOW);
+    if (!menu_bar_area(&area)) return CLR_INVALID;
+    HDC canvas = GetWindowDC(window);
+    COLORREF color = GetPixel(canvas, area.right - scaled(8), (area.top + area.bottom) / 2);
+    ReleaseDC(window, canvas);
+    return color;
+}
+
 static LRESULT CALLBACK window_proc(HWND view, UINT message, WPARAM wide, LPARAM data) {
     switch (message) {
     case WM_SIZE:
@@ -341,6 +429,23 @@ static LRESULT CALLBACK window_proc(HWND view, UINT message, WPARAM wide, LPARAM
             return 0;
         }
         break;
+    case DRAW_MENU_BAR: {
+        RECT area;
+        if (!data || !colors_menu_bar() || !menu_bar_area(&area)) break;
+        fill(((const MenuBarDrawing *)data)->canvas, &area, paper);
+        return 0;
+    }
+    case DRAW_MENU_BAR_ITEM: {
+        if (!data || !colors_menu_bar()) break;
+        draw_menu_bar_item((const MenuBarItemDrawing *)data);
+        return 0;
+    }
+    case WM_NCPAINT:
+    case WM_NCACTIVATE: {
+        LRESULT result = DefWindowProcW(view, message, wide, data);
+        if (window && colors_menu_bar()) cover_menu_line();
+        return result;
+    }
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORSTATIC:
         SetTextColor((HDC)wide, ink);
@@ -374,6 +479,8 @@ void sable_set_look(const SableLook *look) {
         BOOL dark = look->dark;
         SetClassLongPtrW(window, GCLP_HBRBACKGROUND, (LONG_PTR)paper_brush);
         DwmSetWindowAttribute(window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
+        color_drop_downs(dark);
+        DrawMenuBar(window);
         InvalidateRect(window, NULL, TRUE);
     }
     if (edit) {

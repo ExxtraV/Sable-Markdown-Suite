@@ -57,6 +57,8 @@ void sable_enable_item(int32_t command, int32_t on);
 int32_t sable_start(const SableCallbacks *callbacks, const SableLook *look, const int32_t *place);
 void sable_get_place(int32_t place[5]);
 void sable_set_look(const SableLook *look);
+/// The color the menu bar really has on screen, for the self-test.
+uint32_t sable_menu_bar_color(void);
 int32_t sable_full_screen(void);
 void sable_set_full_screen(int32_t on);
 void sable_quit(void);

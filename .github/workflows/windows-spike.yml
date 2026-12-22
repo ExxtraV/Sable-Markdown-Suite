@@ -67,6 +67,10 @@ jobs:
           $app = Start-Process $exe -ArgumentList '--sample' -PassThru
           Start-Sleep 5
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          # The View menu is open in the picture, so its colors show too.
+          (New-Object -ComObject WScript.Shell).AppActivate($app.Id) | Out-Null
+          [System.Windows.Forms.SendKeys]::SendWait('%v')
+          Start-Sleep 1
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)

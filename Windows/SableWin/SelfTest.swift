@@ -274,6 +274,8 @@ final class SelfTest {
         for spec in Commands.themes {
             app.change { $0.theme = spec.id }
             if format(at: 0).color != Editor.ink { check(false, "\(spec.name) colors the text") }
+            let bar = sable_menu_bar_color()
+            if bar != Editor.paper { check(false, "\(spec.name) colors the menu bar (\(String(bar, radix: 16)))") }
         }
         check(true, "\(Commands.themes.count) themes apply")
         app.change { $0.theme = "paper"; $0.font = "Cambria"; $0.size = 18 }

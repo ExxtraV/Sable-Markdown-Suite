@@ -61,7 +61,8 @@ words for now.
 
 ## Known gaps
 
-- The menu bar stays light on a dark theme. Windows has no setting for it, so it has to be drawn by hand.
+- Coloring the menus to match the theme relies on undocumented Windows messages. If a later Windows drops them, the
+  menu bar goes back to its usual light look and still works.
 - Themes with drifting motes or haze (Arcane, Starfall, Cosmic) are left out.
 
 - Inline Markdown in the reading view and export (`MarkdownDocument.runs`) uses `AttributedString(markdown:)`,
