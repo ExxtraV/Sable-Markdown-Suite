@@ -41,6 +41,7 @@ First priority: a dependable Markdown editor that keeps writers focused on one p
 - Footnotes: insert and renumber while writing, show in Reading Mode, and export as real footnotes.
 - Page view: see writing as printed pages, add page breaks, and optionally show a page count.
 - Export presets, including MLA and APA student papers.
+- Later, on the Mac first: a character height chart, for seeing at a glance who looks up at whom. Each character stands as a plain silhouette, made from a build and an outfit (a slight build in a tailcoat, say) or from your own image. Drag a figure to set its height, which is saved as a line in the character's card, and click it to open the card. It gets its own workspace, away from the writing page, and does nothing but height, so you can check it and get back to writing.
 
 ## Phase 3: Wider reach
 
