@@ -238,6 +238,53 @@ enum FolderMove {
     }
 }
 
+/// An open document and the file it belongs to.
+extension NSDocument {
+    /// Points the document at another file, or none. A document is known to macOS's file tracking by the file it was
+    /// opened with, and setting `fileURL` doesn't change that, so it registers again: otherwise it would miss its new
+    /// file being renamed or moved (and call it deleted) and follow its old file instead, saving the words over that one.
+    func track(_ url: URL?) {
+        fileURL = url
+        NSFileCoordinator.removeFilePresenter(self)
+        NSFileCoordinator.addFilePresenter(self)
+    }
+
+    /// Lets go of a file that landed in the Trash. macOS can refuse Sable a file another program put there: the first
+    /// word typed then brings up its "locked" alert, and Cancel there takes the word back. With no file the words are an
+    /// unsaved draft, which macOS keeps a recovery copy of, and nothing is ever saved into the Trash.
+    func letGoOfFile() {
+        track(nil)
+        fileModificationDate = nil
+        for controller in windowControllers { controller.synchronizeWindowTitleWithDocumentName() }
+    }
+
+    /// Moves a file that was let go of from the Trash back to `place`, and saves any newer words to it. If macOS refuses
+    /// the move, the words are written to `place` instead, and the file in the Trash is left as it is. Never replaces a
+    /// file that has since taken the place.
+    func putBack(from trashed: URL, to place: URL, completion: @escaping (Error?) -> Void) {
+        let folder = place.deletingLastPathComponent(), type = fileType ?? "net.daringfireball.markdown"
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            completion(CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "The folder “\(folder.lastPathComponent)” isn’t there any more. Use Save As… to choose where the file goes."]))
+            return
+        }
+        do {
+            try FolderMove.coordinatedMove(from: trashed, to: place)
+        } catch {
+            guard !FileManager.default.fileExists(atPath: place.path) else { return completion(error) }
+            save(to: place, ofType: type, for: .saveAsOperation) { [weak self] error in
+                if error == nil { self?.track(place) }
+                completion(error)
+            }
+            return
+        }
+        track(place)
+        fileModificationDate = (try? place.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        for controller in windowControllers { controller.synchronizeWindowTitleWithDocumentName() }
+        guard isDocumentEdited else { return completion(nil) }
+        save(to: place, ofType: type, for: .saveOperation, completionHandler: completion)
+    }
+}
+
 enum FolderRename {
     /// The destination for a rename. Files keep their extension unless a supported one was typed.
     static func destination(for url: URL, isDirectory: Bool, name raw: String) throws -> URL {

@@ -14,6 +14,8 @@ final class ParallelDocument: NSDocument, ObservableObject {
     @Published private(set) var whereabouts = FileWhereabouts.inPlace
     /// Where the file last was in its own folder, so it can be put back if it lands in the Trash.
     private(set) var lastPlacedURL: URL?
+    /// Where the file is in the Trash, once it has been let go of.
+    private var trashedURL: URL?
     /// Whether the file was gone on the last look. A renamed file is followed a moment later, so only a file that stays
     /// gone is called deleted.
     private var goneOnLastLook = false
@@ -72,7 +74,8 @@ final class ParallelDocument: NSDocument, ObservableObject {
         }
         let writing = text
         super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
-            if error == nil {
+            // A recovery copy of words without a file isn't the file.
+            if error == nil, saveOperation != .autosaveElsewhereOperation {
                 if Thread.isMainThread { MainActor.assumeIsolated { self?.savedText = writing } }
                 else { DispatchQueue.main.sync { self?.savedText = writing } }
             }
@@ -114,7 +117,8 @@ final class ParallelDocument: NSDocument, ObservableObject {
         }
     }
 
-    /// Looks again at where the file is. The document follows its file into the Trash.
+    /// Looks again at where the file is. A file in the Trash is let go of, and stays in the Trash as far as the writer is
+    /// told until the words here have a file again.
     func checkWhereabouts() {
         guard let url = fileURL else { return }
         let place = FileWhereabouts.of(url)
@@ -122,13 +126,15 @@ final class ParallelDocument: NSDocument, ObservableObject {
         defer { goneOnLastLook = gone }
         if gone, !goneOnLastLook { return }
         if place == .inPlace { lastPlacedURL = url }
+        if place == .inTrash { letGoOfFile() }
+        trashedURL = place == .inTrash ? url : nil
         if whereabouts != place { whereabouts = place }
     }
 
     /// Puts a file in the Trash back where it was, with the words here.
     func putBack(completion: @escaping (Error?) -> Void = { _ in }) {
-        guard let place = lastPlacedURL else { return }
-        putBack(at: place) { [weak self] error in
+        guard let trashedURL, let place = lastPlacedURL else { return }
+        putBack(from: trashedURL, to: place) { [weak self] error in
             self?.saveError = error?.localizedDescription
             self?.checkWhereabouts()
             completion(error)
@@ -156,7 +162,7 @@ final class ParallelDocument: NSDocument, ObservableObject {
 
     func saveParallel(completion: @escaping (Error?) -> Void = { _ in }) {
         guard let url = fileURL else {
-            let error = CocoaError(.fileNoSuchFile)
+            let error = CocoaError(.fileNoSuchFile, userInfo: trashedURL == nil ? [:] : [NSLocalizedDescriptionKey: "This file is in the Trash. Put it back, or use Save As… to keep your words somewhere else."])
             saveError = error.localizedDescription
             completion(error)
             return
@@ -172,27 +178,6 @@ final class ParallelDocument: NSDocument, ObservableObject {
         scopedURL?.stopAccessingSecurityScopedResource()
         scopedURL = nil
         super.close()
-    }
-}
-
-extension NSDocument {
-    /// Moves the open file from the Trash back to `place`; the document follows it. macOS can refuse Sable a file that
-    /// another program put in the Trash. The words are all here, so then they are written to `place` instead, and the
-    /// file in the Trash is left as it is. Never replaces a file that has since taken the place.
-    func putBack(at place: URL, completion: @escaping (Error?) -> Void) {
-        guard let from = fileURL else { return }
-        let folder = place.deletingLastPathComponent()
-        guard FileManager.default.fileExists(atPath: folder.path) else {
-            completion(CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "The folder “\(folder.lastPathComponent)” isn’t there any more. Use Save As… to choose where the file goes."]))
-            return
-        }
-        do {
-            try FolderMove.coordinatedMove(from: from, to: place)
-            completion(nil)
-        } catch {
-            guard !FileManager.default.fileExists(atPath: place.path) else { return completion(error) }
-            save(to: place, ofType: fileType ?? "net.daringfireball.markdown", for: .saveAsOperation, completionHandler: completion)
-        }
     }
 }
 

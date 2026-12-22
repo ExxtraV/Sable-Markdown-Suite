@@ -147,7 +147,7 @@ private struct ParallelDocumentContent: View {
             if document.whereabouts != .inPlace {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(document.whereabouts == .inTrash
-                         ? "This file is in the Trash. New words may not be saved there, and emptying the Trash would delete it."
+                         ? "This file is in the Trash. Your words are still here, but they won’t be saved to a file until you put it back or save it somewhere else."
                          : "This file was deleted outside Sable. Your words are still here; save to put the file back.")
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
                     HStack {

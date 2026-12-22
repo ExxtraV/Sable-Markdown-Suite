@@ -93,6 +93,28 @@ import QuillCore
         precondition(document.whereabouts == .inPlace && disk() == "Written by a replacement.\n", "Put back where it was, words intact")
         precondition((trashed as URL?).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true, "Nothing is left in the Trash")
 
+        // Words typed while the file is in the Trash never go there, and Put Back brings the file home with them
+        let bin = root.appendingPathComponent(".Trashes", isDirectory: true), binned = bin.appendingPathComponent("Reference.md")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try FolderMove.coordinatedMove(from: url, to: binned)
+        document.checkWhereabouts()
+        precondition(document.whereabouts == .inTrash && document.fileURL == nil, "Let go of: \(String(describing: document.fileURL))")
+        document.edit("Typed after it was trashed.\n")
+        try document.checkAutosavingSafety()
+        let recovery: Error? = await withCheckedContinuation { c in document.autosave(withImplicitCancellability: false) { c.resume(returning: $0) } }
+        document.checkWhereabouts()
+        precondition(recovery == nil && document.isDocumentEdited && document.whereabouts == .inTrash, "Still unsaved, and still said to be in the Trash: \(String(describing: recovery))")
+        precondition((try? String(contentsOf: binned, encoding: .utf8)) == "Written by a replacement.\n", "Nothing is written into the Trash")
+        let nowhere = await save()
+        precondition(nowhere != nil && document.isDocumentEdited, "Save says why it can't")
+        func putBack() async -> Error? { await withCheckedContinuation { c in document.putBack { c.resume(returning: $0) } } }
+        let home = await putBack()
+        precondition(home == nil && disk() == "Typed after it was trashed.\n" && !FileManager.default.fileExists(atPath: binned.path), "Home with the new words: \(String(describing: home)), \(disk())")
+        precondition(document.whereabouts == .inPlace && !document.isDocumentEdited && !document.conflict, "And saved")
+        document.edit("Written by a replacement.\n")
+        let goesOn = await save()
+        precondition(goesOn == nil && disk() == "Written by a replacement.\n", "Saving goes on there: \(String(describing: goesOn))")
+
         // A Trash that won't give the file up (macOS can refuse Sable a file another program put there): Put Back writes
         // the words here back to the file's place, and never over a file that has taken it
         let guarded = root.appendingPathComponent(".Trash", isDirectory: true), stuck = guarded.appendingPathComponent("Reference.md")
@@ -102,7 +124,6 @@ import QuillCore
         precondition(document.whereabouts == .inTrash, "In the guarded Trash: \(String(describing: document.fileURL))")
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: guarded.path)
         document.edit("Typed while it was in the Trash.\n")
-        func putBack() async -> Error? { await withCheckedContinuation { c in document.putBack { c.resume(returning: $0) } } }
         try Data("Someone else's.\n".utf8).write(to: url)
         let taken = await putBack()
         precondition(taken != nil && disk() == "Someone else's.\n" && document.text == "Typed while it was in the Trash.\n", "A file in its place is never replaced")

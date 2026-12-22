@@ -650,14 +650,7 @@ final class SingleDocumentCoordinator: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { source.updateChangeCount(.changeCleared) }
     }
 
-    /// Points an open document at another file. A document is known to macOS's file tracking by the file it was opened
-    /// with, and setting `fileURL` doesn't change that, so it registers again: otherwise it would miss its new file being
-    /// renamed or moved (and call it deleted) and follow its old file instead, saving the words over that one.
-    static func repoint(_ document: NSDocument, to url: URL?) {
-        document.fileURL = url
-        NSFileCoordinator.removeFilePresenter(document)
-        NSFileCoordinator.addFilePresenter(document)
-    }
+    static func repoint(_ document: NSDocument, to url: URL?) { document.track(url) }
 
     private func open(_ target: URL, completion: @escaping (Error?) -> Void) {
         let scoped = target.startAccessingSecurityScopedResource()

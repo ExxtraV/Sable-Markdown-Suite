@@ -181,6 +181,8 @@ struct WritingView: View {
     @State private var whereabouts = FileWhereabouts.inPlace
     /// Where the open file last was in its own folder, so it can be put back if it lands in the Trash.
     @State private var lastPlacedURL: URL?
+    /// Where the open file is in the Trash, once the page has let go of it.
+    @State private var trashedURL: URL?
     /// Whether the open file was gone on the last look. A renamed file is followed a moment later, so only a file
     /// that stays gone is called deleted.
     @State private var goneOnLastLook = false
@@ -739,6 +741,7 @@ struct WritingView: View {
         // A window opened on a file from Finder never starts with setup: the writer came to open that file.
         needsSetup = !Edition.isLight && browser.writingFolder == nil && !browser.declinedWritingFolder && fileURL == nil
         activeURL = fileURL
+        if let fileURL, FileWhereabouts.of(fileURL) == .inPlace { lastPlacedURL = fileURL }
         if let fileURL { browser.follow(fileURL) }
         let binding = $document
         commands.loadText = { [commands] text, url in
@@ -749,6 +752,8 @@ struct WritingView: View {
             historyBaseline = nil
             saveFeedback.message = ""
             activeURL = url
+            lastPlacedURL = url
+            trashedURL = nil
             if let url { browser.follow(url) }
             edited = false
             hasSavedFile = url != nil
@@ -757,6 +762,14 @@ struct WritingView: View {
 
     private func updateSaveState() {
         guard let native = commands.editor?.window?.windowController?.document as? NSDocument else { return }
+        // A file in the Trash is let go of at once, before a word can be typed into it. The notice stays until the words
+        // have a file again.
+        if let url = native.fileURL, FileWhereabouts.of(url) == .inTrash {
+            trashedURL = url
+            whereabouts = .inTrash
+            saveFeedback.message = ""
+            native.letGoOfFile()
+        }
         edited = native.isDocumentEdited
         hasSavedFile = native.fileURL != nil
         if activeURL != native.fileURL {
@@ -773,6 +786,8 @@ struct WritingView: View {
                 if updated != recentOpens { recentOpens = updated }
             }
         }
+        if native.fileURL == nil, trashedURL != nil { return }
+        if trashedURL != nil { trashedURL = nil }
         let place = native.fileURL.map(FileWhereabouts.of) ?? .inPlace
         let gone = place == .missing
         defer { if goneOnLastLook != gone { goneOnLastLook = gone } }
@@ -795,14 +810,14 @@ struct WritingView: View {
         if moved { parallelURL = trail.url }
     }
 
-    /// The open file was moved to the Trash or deleted outside Sable. The document follows its file into the Trash,
-    /// where macOS may or may not let it save, so say so once, quietly, with a way out.
+    /// The open file was moved to the Trash or deleted outside Sable. Its words are still on the page but have no file,
+    /// so say so once, quietly, with a way out.
     @ViewBuilder private var fileNotice: some View {
-        if whereabouts != .inPlace, let name = activeURL?.deletingPathExtension().lastPathComponent {
+        if whereabouts != .inPlace, let name = (activeURL ?? lastPlacedURL ?? trashedURL)?.deletingPathExtension().lastPathComponent {
             HStack(spacing: 10) {
                 Image(systemName: whereabouts == .inTrash ? "trash" : "exclamationmark.triangle").accessibilityHidden(true)
                 Text(whereabouts == .inTrash
-                     ? "“\(name)” is in the Trash. New words may not be saved there, and emptying the Trash would delete it."
+                     ? "“\(name)” is in the Trash. Your words are still here, but they won’t be saved to a file until you put it back or save it somewhere else."
                      : "“\(name)” was deleted outside \(Edition.name). Your words are still here; save to put the file back.")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -823,9 +838,10 @@ struct WritingView: View {
     private var openDocument: NSDocument? { commands.editor?.window?.windowController?.document as? NSDocument }
 
     private func putBackOpenFile() {
-        guard let document = openDocument, let place = lastPlacedURL else { return }
+        guard let document = openDocument, let trashedURL, let place = lastPlacedURL else { return }
         commands.flushText()
-        document.putBack(at: place) { error in
+        document.putBack(from: trashedURL, to: place) { error in
+            updateSaveState()
             if let error { errorMessage = "Could not put “\(place.lastPathComponent)” back: \(error.localizedDescription)" }
         }
     }
