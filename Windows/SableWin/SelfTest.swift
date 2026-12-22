@@ -106,7 +106,7 @@ final class SelfTest {
         func read(_ name: String) -> [UInt8] { (try? Data(contentsOf: URL(fileURLWithPath: path(name)))).map(Array.init) ?? [] }
 
         for (name, content) in [("unix.md", "# Héllo 🌙\n\nTwo\n"), ("windows.md", "# Héllo\r\n\r\nTwo\r\n"), ("mark.md", "\u{FEFF}One\r\nTwo"),
-                                ("empty.md", ""), ("rtf.md", "{\\rtf1 \\b not formatting}\n"), ("tabs.md", "\tOne\u{2028}two\u{A0}\n\n\n")] {
+                                ("empty.md", ""), ("rtf.md", "{\\rtf1 \\b not formatting}\n"), ("tabs.md", "\tOne\u{A0}two \n\n\n")] {
             write(name, Array(content.utf8))
             check(app.open(path: path(name)) == nil, "\(name) opens for editing")
             check(app.save(to: path(name), overwriting: false) == .saved && read(name) == Array(content.utf8), "\(name) saves back byte for byte")
@@ -124,6 +124,8 @@ final class SelfTest {
         check(app.open(path: path("mixed.md")) != nil, "mixed line endings open for reading only")
         write("nul.md", [65, 0, 66])
         check(app.open(path: path("nul.md")) != nil, "a file with a null byte opens for reading only")
+        write("separator.md", Array("One\u{2028}Two".utf8))
+        check(app.open(path: path("separator.md")) != nil, "a line separator the editor can't hold opens for reading only")
         write("latin.md", [72, 0xE9, 72])
         check(app.open(path: path("latin.md")) != nil && read("latin.md") == [72, 0xE9, 72], "text that isn't UTF-8 is refused, untouched")
 

@@ -70,7 +70,11 @@ jobs:
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
-          $picture.Save("$pwd\build\screenshot.png")
+          # A small copy goes in the log, so the window can be looked at without downloading anything.
+          $small = New-Object System.Drawing.Bitmap $picture, 1024, ([int](1024 * $area.Height / $area.Width))
+          $bytes = New-Object System.IO.MemoryStream
+          $small.Save($bytes, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          [Convert]::ToBase64String($bytes.ToArray()) -split '(.{1000})' | Where-Object { $_ } | ForEach-Object { "SCREENSHOT $_" }
           if ($app.HasExited) { Write-Output "The window closed by itself: $($app.ExitCode)"; exit 1 }
           $app.Kill()
           Write-Output "Self-test exit code: $($test.ExitCode)"
@@ -79,7 +83,7 @@ jobs:
         if: always()
         with:
           name: sable-editor-test
-          path: build/
+          path: build/Sable editor test/
       # Logic that lives in the Mac app target but imports only Foundation. Informational for now: a failure here is a
       # finding for the spike (it lists what would need a Windows replacement), not a broken build.
       - name: Build the app's platform-neutral logic

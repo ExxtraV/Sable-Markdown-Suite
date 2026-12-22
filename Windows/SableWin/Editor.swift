@@ -33,6 +33,8 @@ final class Editor {
     }
 
     func load(_ text: String) {
+        // The control refuses new text while it's read-only, as it is after showing a file that can't be saved.
+        sable_set_read_only(0)
         withUTF16(text) { sable_set_text($0, $1) }
         restyleAll()
     }
