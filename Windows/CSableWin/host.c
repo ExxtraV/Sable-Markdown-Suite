@@ -99,6 +99,7 @@ static void set_room(int pixels) {
     room = wanted;
     sable_begin_styling();
     sable_end_styling();
+    line_top(sable_text_length()); // lays out the page to its end, or scrolling right away would stop short
 }
 
 static int line_height(void) { return zoomed(40); }
