@@ -5,8 +5,7 @@
   </picture>
 </p>
 
-<!-- PROSE-TODO: readme-tagline -->
-<p align="center"><b>✏️ Placeholder: one line saying what Sable is</b></p>
+<p align="center"><b>Eliminate Distractions, Focus on Writing, Build Expansive Worlds.</b></p>
 
 <p align="center">
   <a href="https://github.com/ExxtraV/Sable-Markdown-Suite/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.webp"><img src="docs/images/download-light.webp" alt="Download for Mac" height="48"></picture></a>
@@ -19,13 +18,11 @@
 
 ## Why Sable
 
-<!-- PROSE-TODO: readme-why -->
-> ✏️ **Placeholder for the maintainer's words.** Two to four sentences on why Sable exists and who it is for.
+Sable aims to eliminate distractions to allow writers to focus on what they do best: write! While also providing the tools to create expansive tools, but only when you need them.
 
 ## Stay on the paragraph
 
-<!-- PROSE-TODO: readme-focus -->
-> ✏️ **Placeholder for the maintainer's words.** One or two sentences on writing with Paragraph Focus.
+Focus Mode helps you narrow in on your work and not wander off. Draw the eye to the paragraph you are writing.
 
 <p align="center"><img src="docs/images/focus.webp" alt="Paragraph Focus in Sable: the paragraph being written is bright and the ones around it are dimmed." width="100%"></p>
 
@@ -33,8 +30,7 @@ Press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>F</kbd> to dim everything except the pa
 
 ## Call up your world, then put it away
 
-<!-- PROSE-TODO: readme-worlds -->
-> ✏️ **Placeholder for the maintainer's words.** One or two sentences on building a world without leaving the page.
+Summon your cast of characters, location information, or worldbuilding information when you need it, then minimize/dim it when it is no longer needed.
 
 <p align="center"><img src="docs/images/cards.webp" alt="A character card for Mara, with her appearance and personality, open beside a chapter called The Crossing. Her name and the harbor's are colored in the text." width="100%"></p>
 
@@ -130,4 +126,4 @@ macOS remembers app icons. If the Dock or Finder still shows an old Sable icon a
 
 The Sable Writer Suite and Sable Markdown Writer names and the Sable logo aren't covered by the MIT License. Forks are welcome under their own name and icon; see [TRADEMARK.md](TRADEMARK.md).
 
-_This README is written by Claude Code._
+_This README is written by Claude Code, except the tagline, "Why Sable", and the opening lines of the Paragraph Focus and worldbuilding sections, which are the maintainer's own._
