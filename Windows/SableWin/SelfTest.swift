@@ -243,7 +243,7 @@ final class SelfTest {
         else { check(false, "saving into a missing folder reports an error") }
         let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         check(!left.contains { $0.hasSuffix(".new") || $0.hasSuffix(".old") }, "no temporary files are left behind")
-        app.showSample()
+        app.startEmpty()
     }
 
     private func commands() {
