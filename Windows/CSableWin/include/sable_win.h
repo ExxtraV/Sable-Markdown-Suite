@@ -71,5 +71,11 @@ int32_t sable_can_undo(void);
 /// How far the drawn cursor is from where the next character goes, sideways in pixels, and how tall it is.
 void sable_read_cursor(int32_t *off_by, int32_t *height);
 int32_t sable_column_width(void);
+/// Where a character's line starts in the window, and how tall the window is, in pixels.
+int32_t sable_line_y(int32_t position);
+int32_t sable_page_height(void);
+/// Scroll, and give back where the page ended up.
+int32_t sable_scroll_to(int32_t y);
+int32_t sable_scroll_bottom(void);
 void sable_read_format(int32_t position, SableFormat *format);
 #endif

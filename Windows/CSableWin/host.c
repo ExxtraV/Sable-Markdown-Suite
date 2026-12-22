@@ -48,6 +48,26 @@ static void lay_out(void) {
     int margin = max(scaled(24), (int)(area.right - zoomed(700)) / 2);
     RECT column = {margin, scaled(36), max(margin + scaled(80), area.right - margin), area.bottom};
     SendMessageW(edit, EM_SETRECT, 0, (LPARAM)&column);
+    sable_begin_styling();
+    sable_end_styling();
+}
+
+// Half a window of empty space under the last line, less a little, as on the Mac: the last line can be scrolled up to the
+// middle of the window. It belongs to the last paragraph, so it moves along when another becomes last.
+static void leave_room(void) {
+    RECT area;
+    GetClientRect(edit, &area);
+    int32_t end = sable_text_length();
+    float room = (float)MulDiv(max(0, area.bottom / 2 - scaled(24)), 72 * 100, (int)dpi * sable_zoom()), now = 0;
+    ITextRange *range = NULL;
+    ITextPara *paragraph = NULL;
+    if (FAILED(ITextDocument_Range(document, end, end, &range)) || !range) return;
+    if (SUCCEEDED(ITextRange_GetPara(range, &paragraph)) && paragraph) {
+        ITextPara_GetSpaceAfter(paragraph, &now);
+        if (now != room) ITextPara_SetSpaceAfter(paragraph, room);
+        ITextPara_Release(paragraph);
+    }
+    ITextRange_Release(range);
 }
 
 static void paste_plain(void) { SendMessageW(edit, EM_PASTESPECIAL, CF_UNICODETEXT, 0); }
@@ -336,6 +356,7 @@ void sable_begin_styling(void) {
 
 void sable_end_styling(void) {
     long count;
+    leave_room();
     ITextDocument_Undo(document, tomResume, NULL);
     ITextDocument_Unfreeze(document, &count);
     styling--;
@@ -472,6 +493,32 @@ void sable_read_cursor(int32_t *off_by, int32_t *height) {
     GetGUIThreadInfo(GetCurrentThreadId(), &shown);
     *off_by = shown.hwndCaret == edit ? (int32_t)(shown.rcCaret.left - expected.x) : 9999;
     *height = (int32_t)(shown.rcCaret.bottom - shown.rcCaret.top);
+}
+
+int32_t sable_line_y(int32_t position) {
+    POINTL point = {0, 0};
+    SendMessageW(edit, EM_POSFROMCHAR, (WPARAM)&point, position);
+    return (int32_t)point.y;
+}
+
+int32_t sable_page_height(void) {
+    RECT area;
+    GetClientRect(edit, &area);
+    return (int32_t)area.bottom;
+}
+
+int32_t sable_scroll_to(int32_t y) {
+    POINT point = {0, y};
+    SendMessageW(edit, EM_SETSCROLLPOS, 0, (LPARAM)&point);
+    SendMessageW(edit, EM_GETSCROLLPOS, 0, (LPARAM)&point);
+    return (int32_t)point.y;
+}
+
+int32_t sable_scroll_bottom(void) {
+    SendMessageW(edit, WM_VSCROLL, SB_BOTTOM, 0);
+    POINT point = {0, 0};
+    SendMessageW(edit, EM_GETSCROLLPOS, 0, (LPARAM)&point);
+    return (int32_t)point.y;
 }
 
 int32_t sable_column_width(void) {

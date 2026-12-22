@@ -21,6 +21,7 @@ final class SelfTest {
         cursor()
         emphasis()
         zoom()
+        room()
         files()
         speed()
         note(failures == 0 ? "All checks passed." : "\(failures) checks FAILED.")
@@ -158,6 +159,33 @@ final class SelfTest {
         check(sable_zoom() == 65, "zoom stops at 65%")
         sable_set_zoom(100)
         check(abs(Double(small) / Double(normal) - 0.65) < 0.02 && sable_column_width() == normal, "the column narrows with the text (\(normal) px, \(small) px at 65%)")
+    }
+
+    private func room() {
+        for (name, start) in [("short", "One line."), ("long", (1...80).map { "Line \($0)." }.joined(separator: "\n"))] {
+            load(start)
+            let end = sable_text_length(), page = sable_page_height()
+            note("room \(name): page \(page), last line at \(sable_line_y(end)) from the top")
+            var at = sable_scroll_bottom()
+            note("room \(name): scrolled to the bottom \(at), last line at \(sable_line_y(end))")
+            at = sable_scroll_to(100_000)
+            note("room \(name): scrolled far \(at), last line at \(sable_line_y(end))")
+            sable_scroll_to(0)
+            sable_select(end, end)
+            note("room \(name): cursor sent to the end from the top \(sable_line_y(end))")
+            sable_scroll_to(max(0, at - page / 3))
+            let before = sable_line_y(sable_text_length())
+            type("a")
+            let after = sable_line_y(sable_text_length())
+            type("b")
+            note("room \(name): typing moves the last line from \(before) to \(after) to \(sable_line_y(sable_text_length()))")
+            var steps: [Int32] = []
+            for _ in 1...6 { type("\n"); type("c"); steps.append(sable_line_y(sable_text_length())) }
+            note("room \(name): new lines at \(steps)")
+            sable_scroll_bottom()
+            type("d")
+            note("room \(name): typing after scrolling to the bottom \(sable_line_y(sable_text_length()))")
+        }
     }
 
     private func files() {
