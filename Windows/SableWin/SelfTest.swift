@@ -369,7 +369,7 @@ final class SelfTest {
         let through = sable_click(13)
         var start: Int32 = 0, end: Int32 = 0
         sable_get_selection(&start, &end)
-        check(start == 13, "a click on the empty page reaches the text (\["directly", "through the backdrop", "but something covers the window"][Int(through)])")
+        check(start == 13, "a click on the empty page reaches the text (\(["directly", "through the backdrop", "but something covers the window"][Int(through)]))")
         for theme in ["arcane", "starfall", "cosmic", "graphite"] {
             app.change { $0.theme = theme }
             let busy = sable_busy_milliseconds()
