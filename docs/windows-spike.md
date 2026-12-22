@@ -15,11 +15,30 @@ official Swift for Windows toolchain. It is separate from "Build and check", so 
    exists only when `SABLE_WINDOWS_LOGIC` is set. This step is informational: the job stays green when it fails, and
    the job summary names the files with errors. `ScrivenerImport` is left out because it depends on `ScrivenerReader`,
    which reads RTF with AppKit.
+3. Builds the editor test (below), runs its self-test, and uploads it as the `sable-editor-test` artifact.
+
+## The editor test
+
+`Windows/` holds one bare window for judging how typing feels: open, live Markdown styling, Return in lists, and save.
+It isn't a Sable release and has no projects, themes, or story tools.
+
+- `CSableWin` is the Win32 side, in C: a RichEdit control, the menu, dialogs, and safe file replacement. It knows
+  nothing about Markdown. It needs no dependency beyond Windows itself.
+- `SableWin` is the Swift side. QuillCore finds the spans and decides how much to restyle, as on the Mac.
+- `Sable editor test.exe --self-test report.txt` drives the real window with keyboard messages and checks styling,
+  undo, lists, saving byte for byte, and speed. CI runs it from the packaged folder without Swift on the PATH.
+
+Saving writes a new file beside the old one and swaps it in. A file the editor can't write back exactly (mixed line
+endings, null bytes) opens for reading only.
+
+On GitHub's runner a keystroke in the middle of a 100,000-word file took about 7 ms, painting included. NSString on
+Windows converts the whole text for each regular-expression search, so `Editor` searches a copy of just the lines being
+restyled. Passing it the whole manuscript, as the Mac editor does, would cost far more.
 
 ## How the package changes on Windows
 
-`Package.swift` has a Windows branch that declares only QuillCore and its tests (plus `QuillLogic` when asked). The Mac app and Sparkle aren't part
-of it. The Mac branch is unchanged.
+`Package.swift` has a Windows branch that declares only QuillCore and its tests (plus `QuillLogic` when asked), and the
+editor test. The Mac app and Sparkle aren't part of it. The Mac branch is unchanged.
 
 Sentence structure coloring uses Apple's NaturalLanguage framework, which Windows doesn't have. On Windows it tags no
 words for now.
