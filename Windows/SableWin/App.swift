@@ -27,7 +27,6 @@ final class App {
             settingsWindow.show(scene == "look" ? .look : scene == "writing" ? .writing : .toolbar, settings)
         case "light":
             change { $0.theme = "parchment"; $0.tools = Tool.all.map(\.id); $0.toolbarHides = false }
-            settingsWindow.show(.look, settings)
         case "reading":
             toggleFullScreen()
             toggleReading()

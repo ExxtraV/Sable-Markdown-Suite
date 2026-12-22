@@ -567,12 +567,12 @@ void sable_settings_show(int32_t focused_command) {
     AdjustWindowRectEx(&area, (DWORD)GetWindowLongPtrW(settings, GWL_STYLE), FALSE, 0);
     int width = area.right - area.left, height = area.bottom - area.top, visible = IsWindowVisible(settings);
     if (!visible) {
-        // Over the window, and all of it on the screen.
+        // To the right, so the page shows each change, and all of it on the screen.
         MONITORINFO monitor = {0};
         monitor.cbSize = sizeof monitor;
         GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
         GetWindowRect(window, &home);
-        int x = (home.left + home.right - width) / 2, y = home.top + scaled(60);
+        int x = home.right - scaled(220), y = home.top + scaled(90);
         x = max(monitor.rcWork.left, min(x, monitor.rcWork.right - width));
         y = max(monitor.rcWork.top, min(y, monitor.rcWork.bottom - height));
         SetWindowPos(settings, NULL, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);

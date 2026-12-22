@@ -21,11 +21,16 @@ official Swift for Windows toolchain. It is separate from "Build and check", so 
 ## Sable Lightweight for Windows
 
 One window for one Markdown file at a time: New, Open, recent files, Save, live styling, the Format commands, Find,
-paragraph focus, full screen, the themes that are only paper and ink, and a choice of font and text size. It has no
-projects or story tools. An installer, an app icon, and updates are still to come.
+paragraph focus, reading mode, full screen, a toolbar, a settings window, and the themes that are only paper and ink. It
+has no projects or story tools. An installer, an app icon, and updates are still to come.
 
 - `CSableWin` is the Win32 side, in C: a RichEdit control, the menus, the find bar, dialogs, and safe file replacement.
   It knows nothing about Markdown. It needs no dependency beyond Windows itself.
+- `controls.c` draws the toolbar and the settings window. Both are made of real Windows buttons, so the keyboard reaches
+  them (F6 for the toolbar) and a screen reader names them. The toolbar waits out of sight until the pointer nears the top
+  edge, as on the Mac, unless it's told to stay or a screen reader is running. In full screen it also holds the menus.
+- Reading mode is a second control over the first, filled by `Reader.swift` from the blocks the Mac app uses. The document
+  and its undo history are never touched. Links open only for http, https, and mailto addresses.
 - `Commands.swift` lists every menu item and shortcut. `Settings.swift` keeps the look, the window's place, and the
   last eight files in `%APPDATA%\Sable Lightweight\settings.json`.
 - When another program changes the open file, coming back to the window shows the new version, unless there is unsaved
@@ -65,9 +70,10 @@ words for now.
   menu bar goes back to its usual light look and still works.
 - Themes with drifting motes or haze (Arcane, Starfall, Cosmic) are left out.
 
-- Inline Markdown in the reading view and export (`MarkdownDocument.runs`) uses `AttributedString(markdown:)`,
-  Apple's own parser, which Foundation on Windows doesn't have. On Windows those runs stay plain text for now; a
-  Windows edition needs its own inline parser.
+- Bold, italics, and links in reading mode come from the editor's own spans on Windows (`MarkdownRuns.swift`), because
+  Apple's parser isn't there. A test compares the two on a Mac. HTML entities such as `&amp;` stay as typed.
+- Left out of the settings for now: gradual paragraph focus, curly quotes as you type, sentence colors, words to cut, the
+  writing goal, and placing the toolbar on a side.
 - `SafeFile` uses `NSFileCoordinator`, `FileManager.trashItem` and `fsgetpath`, none of which exist on Windows. A
   Windows edition needs its own version with the same guarantees.
 - `FictionProject` uses `FolderCreation` and `FolderMove`, which live in `FolderBrowser.swift` beside the SwiftUI
