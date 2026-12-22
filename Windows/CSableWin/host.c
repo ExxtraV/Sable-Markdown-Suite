@@ -69,8 +69,8 @@ static void place_cursor(void) {
     }
     if (probe == 3) {
         int32_t other = range.cpMin > 0 ? range.cpMin - 1 : range.cpMin + 1;
-        CHARRANGE near = {other, other};
-        SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&near);
+        CHARRANGE beside = {other, other};
+        SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&beside);
         SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&range);
     }
     if (probe == 4) {

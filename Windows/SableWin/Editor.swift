@@ -61,7 +61,7 @@ final class Editor {
             }
         }
         guard prefix < max(units.count, now.count) else { return false }
-        let oldLength = units.count
+        let before = units, oldLength = units.count
         units = now
         let text = Self.markdown(now[...])
         var edit = EditTracker()
@@ -73,7 +73,16 @@ final class Editor {
         blocks = IncrementalStyling.shift(blocks, editStart: prefix, oldEditEnd: oldLength - suffix, delta: now.count - oldLength, oldLength: oldLength)
         previous = text as NSString
         regionPasses += 1
-        paint(range, spans: spans(in: range), after: Edit(old: old, inserted: NSRange(location: prefix, length: now.count - suffix - prefix)))
+        // Typing a letter beside the same letter reads the same whichever of the two is new, so every place the edit could
+        // have happened counts as new.
+        let added = now.count - suffix - prefix, removed = oldLength - suffix - prefix
+        var first = prefix
+        if added == 0 || removed == 0 {
+            let step = max(added, removed)
+            let longer = added > 0 ? now : before
+            while first > range.location, longer[first - 1] == longer[first - 1 + step] { first -= 1 }
+        }
+        paint(range, spans: spans(in: range), after: Edit(old: old, inserted: NSRange(location: first, length: prefix + added - first)))
         return true
     }
 
@@ -119,7 +128,7 @@ final class Editor {
     private static let plain = SableFormat(start: 0, end: 0, color: ink, background: SABLE_NO_COLOR, size: bodySize,
                                            bold: 0, italic: 0, strike: 0, underline: 0, mono: 0)
 
-    /// Where some lines were before an edit, and the characters the edit put in.
+    /// Where some lines were before an edit, and the characters that could be ones the edit put in.
     private struct Edit { var old: NSRange, inserted: NSRange }
 
     /// Works out each character's look first, in the order the Mac editor layers its attributes, then sends the window
@@ -157,7 +166,7 @@ final class Editor {
         // What each character already looks like, where that's known: everything but the new characters, when these lines
         // were the last ones painted. Repainting only the differences keeps the line from being laid out again.
         var known: ArraySlice<SableFormat>?
-        if let edit, let painted, NSIntersectionRange(painted.range, edit.old) == edit.old {
+        if let edit, let painted, edit.old.location == range.location, NSIntersectionRange(painted.range, edit.old) == edit.old {
             let start = edit.old.location - painted.range.location
             known = painted.looks[start..<(start + edit.old.length)]
         }
