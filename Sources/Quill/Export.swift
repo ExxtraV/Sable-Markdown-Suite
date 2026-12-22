@@ -72,13 +72,19 @@ enum ManuscriptExport {
         return ExportChapter(name: name, title: title, body: lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// The project's chapters in the order the writer arranged them (or only those named in `include`).
+    /// A chapter known by its path inside a folder, since two files can share a name in different subfolders.
+    static func chapter(at path: String, markdown: String) -> ExportChapter {
+        let made = chapter(named: (path as NSString).lastPathComponent, markdown: markdown)
+        return ExportChapter(name: path, title: made.title, body: made.body)
+    }
+
+    /// The project's chapters, folders inside Manuscript included, in the order the writer arranged them (or only those named in `include`).
     static func chapters(project: URL, include: Set<String>? = nil) -> [ExportChapter] {
         let folder = FictionProject.folder(for: .chapter, in: project)
         let order = FictionProject.load(project)?.chapterOrder
         return ManuscriptStats.load(folder: folder, order: order).compactMap { stat in
-            guard include?.contains(stat.name) ?? true, let text = try? String(contentsOf: stat.url, encoding: .utf8) else { return nil }
-            return chapter(named: stat.name, markdown: text)
+            guard include?.contains(stat.path) ?? true, let text = try? String(contentsOf: stat.url, encoding: .utf8) else { return nil }
+            return chapter(at: stat.path, markdown: text)
         }
     }
 

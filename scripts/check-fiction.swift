@@ -279,6 +279,25 @@ import Foundation
         precondition(ManuscriptStats.moved(base, "A.md", to: "D.md") == ["B.md", "C.md", "D.md", "A.md"], "Dropping on the last one moves to the end")
         precondition(ManuscriptStats.moved(base, "B.md", to: "B.md") == base && ManuscriptStats.moved(base, "Z.md", to: "A.md") == base)
 
+        // Chapters in folders: a folder's chapters always stay together, in its place in the order
+        let nested = ["Prologue.md", "Act Two/Chapter 4.md", "Act One/Chapter 10.md", "Act One/Chapter 2.md"]
+        precondition(ManuscriptStats.arranged(chapterNames, order: ["Epilogue.md", "Gone.md", "Chapter 2.md"]) == ManuscriptStats.orderedNames(chapterNames, order: ["Epilogue.md", "Gone.md", "Chapter 2.md"]), "With no folders nothing is different")
+        precondition(ManuscriptStats.arranged(nested, order: nil) == ["Act One/Chapter 2.md", "Act One/Chapter 10.md", "Act Two/Chapter 4.md", "Prologue.md"], "Natural order, folder by folder")
+        let acts = ManuscriptStats.arranged(nested, order: ["Prologue.md", "Act Two/Chapter 4.md", "Act One/Chapter 10.md"])
+        precondition(acts == ["Prologue.md", "Act Two/Chapter 4.md", "Act One/Chapter 10.md", "Act One/Chapter 2.md"], "\(acts)")
+        precondition(ManuscriptStats.arranged(nested, order: ["Act One/Chapter 2.md", "Prologue.md", "Act One/Chapter 10.md"]) == ["Act One/Chapter 2.md", "Act One/Chapter 10.md", "Prologue.md", "Act Two/Chapter 4.md"], "A folder is never split around another chapter")
+        precondition(ManuscriptStats.siblings(of: "Act One", in: acts) == ["Prologue.md", "Act Two", "Act One"] && ManuscriptStats.siblings(of: "Act One/Chapter 2.md", in: acts) == ["Act One/Chapter 10.md", "Act One/Chapter 2.md"])
+        precondition(ManuscriptStats.moving("Act One", to: 1, in: acts) == ["Prologue.md", "Act One/Chapter 10.md", "Act One/Chapter 2.md", "Act Two/Chapter 4.md"], "A folder moves with everything in it")
+        precondition(ManuscriptStats.moving("Act One/Chapter 2.md", to: 0, in: acts) == ["Prologue.md", "Act Two/Chapter 4.md", "Act One/Chapter 2.md", "Act One/Chapter 10.md"], "A chapter moves inside its folder")
+        precondition(ManuscriptStats.moving("Prologue.md", to: .max, in: acts).last == "Prologue.md" && ManuscriptStats.moving("Prologue.md", to: -1, in: acts) == acts && ManuscriptStats.moving("Gone.md", to: 0, in: acts) == acts, "Past either end stops at it")
+        precondition(ManuscriptStats.renaming("Act One", to: "Part 1", in: ["Act One/a.md", "Act One.md", "Act Onerous/b.md"]) == ["Part 1/a.md", "Act One.md", "Act Onerous/b.md"], "Only that folder's chapters follow its new name")
+
+        // What a chapter is called in the list
+        precondition(ManuscriptStats.label(heading: "Chapter 2: Low Tide", fileTitle: "Chapter 2", position: 2) == "Low Tide")
+        precondition(ManuscriptStats.label(heading: "Chapter 12: Low Tide", fileTitle: "x", position: 1) == "Chapter 12: Low Tide" && ManuscriptStats.label(heading: "Chapter 2", fileTitle: "x", position: 2) == "Chapter 2", "A number that disagrees, or stands alone, stays")
+        precondition(ManuscriptStats.label(heading: nil, fileTitle: "Chapter 3", position: 3) == "Chapter 3" && ManuscriptStats.label(heading: " ", fileTitle: "Chapter 3", position: 3) == "Chapter 3")
+        precondition(ManuscriptStats.heading(in: "---\nlocation: Pier\n---\n\n# One\n\nText") == "One" && ManuscriptStats.heading(in: "Text\n\n# Later") == nil && ManuscriptStats.heading(in: "## Scene\n") == nil)
+
         // Word counts
         precondition(ManuscriptStats.wordCount(in: "---\ntype: note\nrole: many many words here\n---\n# Title\n\nOne two three. ---\n") == 4, "Front matter and punctuation don't count")
         precondition(ManuscriptStats.wordCount(in: "---\ntype: note\n---\n# Title\n\n<!-- Scene: The Ferry\nSynopsis: a long note here\n-->\n\nOne two three.\n") == 4, "Notes don't count")
@@ -295,6 +314,19 @@ import Foundation
         precondition(ManuscriptStats.load(folder: manuscript, order: nil, reusing: stale).map(\.words) == [999, 999], "Cache is used when nothing changed")
         try "# One\n\nalpha beta gamma delta epsilon".write(to: manuscript.appendingPathComponent("Chapter 1.md"), atomically: true, encoding: .utf8)
         precondition(ManuscriptStats.load(folder: manuscript, order: nil, reusing: stale).map(\.words) == [6, 999], "A changed chapter is recounted")
+
+        // Chapters in folders are read too; hidden folders aren't
+        let actOne = manuscript.appendingPathComponent("Act One")
+        try fm.createDirectory(at: actOne, withIntermediateDirectories: true)
+        try fm.createDirectory(at: manuscript.appendingPathComponent(".hidden"), withIntermediateDirectories: true)
+        try "# Three\n\nalpha".write(to: actOne.appendingPathComponent("Chapter 7.md"), atomically: true, encoding: .utf8)
+        try "no".write(to: manuscript.appendingPathComponent(".hidden/Chapter 90.md"), atomically: true, encoding: .utf8)
+        let deep = ManuscriptStats.load(folder: manuscript, order: ["Chapter 2.md", "Act One/Chapter 7.md"])
+        precondition(deep.map(\.path) == ["Chapter 2.md", "Act One/Chapter 7.md", "Chapter 1.md"], "\(deep.map(\.path))")
+        precondition(deep[1].folder == "Act One" && deep[1].heading == "Three" && deep[1].words == 2 && deep[0].folder.isEmpty)
+        precondition(FictionProject.nextChapterName(in: project) == "Chapter 8", "Numbering counts chapters in folders")
+        try fm.removeItem(at: actOne)
+        try fm.removeItem(at: manuscript.appendingPathComponent(".hidden"))
 
         // Persisting order and goal in the marker, without disturbing anything else
         try FictionProject.setChapterOrder(["Chapter 2.md", "Chapter 1.md"], in: project)

@@ -27,7 +27,7 @@ A writing folder is optional. You can use Sable as a calm Markdown editor for si
 
 The writing surface now displays bold, italic, combined emphasis, headings, links, quotes, lists, inline code, fenced code, and strikethrough. Markdown markers remain visible in a subdued color. Fonts and visual attributes never become part of the saved text. Supported web/mail links have native link attributes.
 
-Text is centered in a 680-point column by default, including in a maximized window. Settings lets you change the width and text size. A two-finger horizontal swipe or the sidebar button (⌃⌘S) toggles the writing desk. Its outline options let you choose Chapters, Episodes, Scenes, Outline, or any custom label and filter to one heading level. Labels and filters are shared across documents and do not rename your actual headings.
+Text is centered in a 680-point column by default, including in a maximized window. Settings lets you change the width and text size. A two-finger horizontal swipe or the sidebar button (⌃⌘S) toggles the writing desk. Its outline options let you choose Chapters, Episodes, Scenes, Outline, or any custom label and filter to one heading level. Labels and filters are shared across documents and do not rename your actual headings. Inside a Fiction Project the desk opens on **Manuscript** instead: only your chapters, including those in folders inside Manuscript, with the open chapter's headings beneath it. The rest of the project is on the **Files** tab, and **View → Look Up in Your World…** (⌃⌘L) opens a character, place, or note as a card without leaving the page.
 
 The Files section's menu → Choose Writing Folder opens a persistent folder browser for Markdown and text files. Click folders to expand or collapse nested contents inline. Use the up arrow to return, and click a file to switch the active document. Sable asks macOS to save, discard, or cancel when the active document has unsaved edits, then opens the selected file in the same writing window. Automatic window tabs are disabled. The menu also refreshes the listing or returns to the root folder. Search filters loaded, visible file rows and outline headings. Folder listings refresh manually; recursive full-text search is not implemented. Hidden files, symlinks, and packages are excluded.
 
@@ -43,7 +43,7 @@ An optional goal with a deadline, such as 50,000 words in November, is off until
 
 **File → Import Scrivener Project…** reads a Scrivener 3 or Scrivener 2 project (`.scriv`) and makes a new Fiction Project from it: the manuscript as chapter files with scene breaks, character and location sheets as cards, research as notes, and synopses, statuses, labels, and keywords kept in each file. Scrivener footnotes become Markdown footnotes at the end of each chapter, and comments and inline annotations become notes to yourself where they were. A preview shows the counts and lets you choose where each top-level binder item goes before anything is written; pictures, PDFs, and web pages are copied across and listed in `Import Report.md`. The Scrivener project is only read, never changed.
 
-Export (the Manuscript tab's **Export…**, ⇧⌘E, or File → Export This Document…) makes one PDF, EPUB, Word, or Markdown file. In a project with more than one book, the menu beside **Chapters** takes the chapters from another folder instead of Manuscript. The Manuscript and Book looks are starting points, and a compact **Layout** section adjusts them: headings left or centered; a title page on or off, left or centered; the font, size, and line spacing (single, 1.5, or double); margins; and page numbers and a running header. PDF and Word follow every choice; EPUB follows the heading and title page alignment, since an e-reader sets its own type and pages. A Fiction Project keeps its layout in its `.sable-project.json` marker, and exports of a single document share one remembered layout.
+Export (**Export** at the bottom of the desk, ⇧⌘E, or File → Export This Document…) makes one PDF, EPUB, Word, or Markdown file. In a project with more than one book, the menu beside **Chapters** takes the chapters from another folder instead of Manuscript. The Manuscript and Book looks are starting points, and a compact **Layout** section adjusts them: headings left or centered; a title page on or off, left or centered; the font, size, and line spacing (single, 1.5, or double); margins; and page numbers and a running header. PDF and Word follow every choice; EPUB follows the heading and title page alignment, since an e-reader sets its own type and pages. A Fiction Project keeps its layout in its `.sable-project.json` marker, and exports of a single document share one remembered layout.
 
 The toolbar toggles prose suggestions. A light strikethrough marks words you may want to cut; the underlying text is unchanged. Right-click a suggestion to remove it explicitly or stop flagging that word. Settings lets you edit the comma-separated word/phrase list and font size. Ignoring a word updates this list for all documents.
 
@@ -61,6 +61,7 @@ Optional sentence coloring highlights nouns, verbs, adjectives, adverbs, and pro
 | Return | Move past closing formatting marks and insert a newline |
 | ⌘\ | Leave formatting (same behavior as Tab) |
 | ⌃⌘S | Toggle the writing desk sidebar |
+| ⌃⌘L | Look up a character, place, or note (Fiction Projects) |
 | ⇧⌘F | Toggle paragraph focus |
 | ⌘F | Find in manuscript |
 | ⌘Z | Undo text changes |
@@ -129,6 +130,7 @@ For an iPad edition, reuse `QuillCore` and the document model, add a UIKit text 
 - `Sources/QuillCore/FocusParagraph.swift`: Markdown paragraph boundaries for focus mode.
 - `Sources/Quill/ZoomSteps.swift`: zoom limits and how the mouse wheel steps through them.
 - `Sources/Quill/DeskQuieting.swift`, `Sources/Quill/QuietDesk.swift`: when the writing desk fades during steady typing and what brings it back. `scripts/check-desk-quieting.swift` checks it.
+- `Sources/Quill/LookUp.swift`, `Sources/Quill/LookUpView.swift`: the look-up box (⌃⌘L) that finds a card or note by a few letters of its name. `scripts/check-look-up.swift` checks what it lists and how it ranks.
 - `Sources/Quill/Presence.swift`: whether Sable is the app in use; the drifting backgrounds, the name shimmer, and the background file checks rest when it isn't. `scripts/check-presence.swift` checks it.
 - `Sources/Quill/AmbientLayers.swift`: the drifting motes and Cosmic's nebula haze, drawn as layers that Core Animation moves, so the app does no work per frame. `scripts/check-ambient.swift` checks that the animations follow the motes' and clouds' paths.
 - `Sources/Quill/FolderBrowser.swift`: folder access, file filtering, navigation, file menu, and the session-only view of a file's folder.

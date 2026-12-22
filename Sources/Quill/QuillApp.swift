@@ -190,6 +190,7 @@ struct WritingView: View {
     @State private var findRequest: FindRequest?
     @State private var revisionsRequest: RevisionsRequest?
     @State private var showStoryTimeline = false
+    @State private var lookingUp = false
     @AppStorage("autoSnapshots") private var autoSnapshots = true
     @State private var importMessage: String?
     @State private var scrivenerImport: ScrivenerImportRequest?
@@ -375,6 +376,7 @@ struct WritingView: View {
             revisions: { startRevisions(saving: false) },
             saveSnapshot: { startRevisions(saving: true) },
             storyTimeline: startStoryTimeline,
+            lookUp: { if lookingUp { endLookUp() } else { lookingUp = browser.projectURL != nil } },
             customizeToolbar: { showToolbarCustomizer = true }
         )
     }
@@ -422,7 +424,7 @@ struct WritingView: View {
         guard let projectURL = browser.projectURL else { return }
         commands.flushText()
         var unsaved: [String: String] = [:]
-        if let url = activeURL, browser.isChapter(url) { unsaved[url.lastPathComponent] = document.text }
+        if let url = activeURL, browser.isChapter(url), let path = browser.chapterPath(of: url) { unsaved[path] = document.text }
         exportSource = .manuscript(project: projectURL, title: browser.project?.title ?? projectURL.lastPathComponent, unsaved: unsaved)
     }
 
@@ -573,6 +575,19 @@ struct WritingView: View {
         let loads = Dictionary(grouping: openCards, by: \.corner).mapValues(\.count)
         let corner = [CardCorner.topTrailing, .topLeading, .bottomTrailing, .bottomLeading].min { (loads[$0] ?? 0) < (loads[$1] ?? 0) } ?? .topTrailing
         withQuietAnimation { openCards.append(OpenCard(url: url, corner: corner)) }
+    }
+
+    /// The look-up box, over the page until a card is chosen or it is put away.
+    @ViewBuilder private var lookUpLayer: some View {
+        if lookingUp, let project = browser.projectURL {
+            LookUpPanel(project: project, cards: cardIndex.cards, show: { endLookUp(); showCard($0) }, close: endLookUp)
+        }
+    }
+
+    /// Puts the look-up box away and the keyboard back on the page, at the same word.
+    private func endLookUp() {
+        lookingUp = false
+        if let editor = commands.editor { DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) } }
     }
 
     /// Edits one front-matter field. When the card's file is the open document the change goes through the
@@ -889,6 +904,8 @@ struct WritingView: View {
             .accessibilitySortPriority(2)
             .overlay { if !Edition.isLight { cardDock.accessibilitySortPriority(1) } }
             .overlay { hoverToolbar.accessibilitySortPriority(3) }
+            .overlay { lookUpLayer.accessibilitySortPriority(4) }
+            .onChange(of: browser.projectURL) { _, _ in lookingUp = false }
             .sheet(item: $exportSource) { source in ExportSheet(source: source, close: { exportSource = nil }) }
             .sheet(item: $findRequest) { request in
                 FindReplaceSheet(request: request,
@@ -1013,7 +1030,7 @@ struct PreferencesView: View {
                 } else {
                     Section("Writing desk") {
                         RecentTabToggle()
-                        Text("Adds a Recent tab beside Files and Outline, listing the files you have open, newest first. It's off until you turn it on, and turning it off forgets the list.")
+                        Text("Adds a Recent tab beside the desk's other tabs, listing the files you have open, newest first. It's off until you turn it on, and turning it off forgets the list.")
                             .font(.caption).foregroundStyle(.secondary)
                         Toggle("Fade the desk while I type", isOn: $deskFades)
                         Text("After a few seconds of steady typing, the desk fades almost away where it is, so it stops pulling at your eye and the page never moves. Move the mouse and it comes straight back.")

@@ -172,22 +172,26 @@ struct ThemeSwatch: View {
 }
 
 struct OutlineControls: View {
+    /// Whether the outline has a tab to name. Inside a Fiction Project it sits under the open chapter instead.
+    var names = true
     @AppStorage("outlineTitle") private var title = "Outline"
     @AppStorage("outlineLevel") private var level = 0
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your outline").font(.headline).accessibilitySectionHeading()
-            TextField("Section name", text: $title).textFieldStyle(.roundedBorder)
-            HStack {
-                ForEach(["Chapters", "Episodes", "Scenes", "Outline"], id: \.self) { name in
-                    Button(name) { title = name }.font(.caption).accessibilityHint("Names this section \(name)")
+            Text(names ? "Your outline" : "Headings under the open chapter").font(.headline).accessibilitySectionHeading()
+            if names {
+                TextField("Section name", text: $title).textFieldStyle(.roundedBorder)
+                HStack {
+                    ForEach(["Chapters", "Episodes", "Scenes", "Outline"], id: \.self) { name in
+                        Button(name) { title = name }.font(.caption).accessibilityHint("Names this section \(name)")
+                    }
                 }
             }
             Picker("Show", selection: $level) {
                 Text("All heading levels").tag(0)
                 ForEach(1...6, id: \.self) { value in Text("Level \(value) headings only").tag(value) }
             }
-            Text("Use any name you like. This changes the sidebar, not your Markdown headings. Applies across documents.")
+            Text((names ? "Use any name you like. " : "") + "This changes the sidebar, not your Markdown headings. Applies across documents.")
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(18).frame(width: 370)
     }

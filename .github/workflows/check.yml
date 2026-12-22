@@ -216,6 +216,10 @@ jobs:
         run: |
           swiftc Sources/Quill/SafeFile.swift Sources/Quill/ProjectSearch.swift Sources/Quill/MarkdownFileTypes.swift scripts/check-project-search.swift -o /tmp/quill-search-checks
           /tmp/quill-search-checks
+      - name: Look-up checks
+        run: |
+          swiftc Sources/Quill/LookUp.swift Sources/Quill/FictionProject.swift Sources/Quill/FolderBrowser.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/SafeFile.swift Sources/Quill/ProjectSearch.swift Sources/QuillCore/Prose.swift scripts/check-look-up.swift -o /tmp/quill-look-up-checks
+          /tmp/quill-look-up-checks
       - name: Folder browser checks
         run: |
           swiftc Sources/Quill/FolderBrowser.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/FictionProject.swift Sources/QuillCore/Prose.swift scripts/check-folder.swift -o /tmp/quill-folder-checks

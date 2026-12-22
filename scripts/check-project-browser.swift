@@ -51,6 +51,25 @@ final class SnapshotRecord: @unchecked Sendable { var files: [URL] = [] }
         try fm.removeItem(at: ninth)   // keep the later chapter-order checks tidy
         do { _ = try browser.createProjectItem(.character, named: "Escape", in: root); preconditionFailure() } catch FolderMoveError.outsideRoot {}
 
+        // Chapters in folders inside Manuscript
+        let act = manuscript.appendingPathComponent("Act One")
+        try fm.createDirectory(at: act, withIntermediateDirectories: true)
+        precondition(browser.projectItem(forFolder: act) == .chapter, "A folder inside Manuscript adds chapters")
+        for name in ["Chapter 5.md", "Chapter 6.md"] { try "# \(name)\n".write(to: act.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        let fifth = act.appendingPathComponent("Chapter 5.md"), sixth = act.appendingPathComponent("Chapter 6.md")
+        precondition(browser.isChapter(fifth) && !browser.isChapter(act) && browser.chapterPath(of: fifth) == "Act One/Chapter 5.md" && browser.chapterPath(of: manuscript) == nil)
+        try browser.moveChapter(sixth, to: 0)
+        precondition(browser.chapterNames(in: act) == ["Chapter 6.md", "Chapter 5.md"] && browser.project?.chapterOrder == ["Act One/Chapter 6.md", "Act One/Chapter 5.md", "Chapter 1.md"], "\(browser.project?.chapterOrder ?? [])")
+        try browser.moveChapter(manuscript.appendingPathComponent("Chapter 1.md"), to: 0)
+        precondition(browser.project?.chapterOrder == ["Chapter 1.md", "Act One/Chapter 6.md", "Act One/Chapter 5.md"], "The folder keeps its own order when something beside it moves")
+        let part = try browser.rename(BrowserEntry(url: act, isDirectory: true), to: "Part One")
+        precondition(browser.project?.chapterOrder == ["Chapter 1.md", "Part One/Chapter 6.md", "Part One/Chapter 5.md"], "Renaming the folder keeps its chapters' places")
+        try fm.removeItem(at: part)
+        var untouched = FictionProject.load(project)!
+        untouched.chapterOrder = nil
+        try FictionProject.writeMarker(untouched, in: project)
+        try browser.setWordGoal(nil)   // reads the project again
+
         // Chapter order and goal are saved in the project, and a renamed chapter keeps its place
         precondition(browser.project?.chapterOrder == nil && browser.project?.wordGoal == nil)
         let second = try browser.createProjectItem(.chapter, named: "Chapter 2")
