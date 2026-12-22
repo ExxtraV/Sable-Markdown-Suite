@@ -10,6 +10,7 @@ let testing = arguments.count > 2 && arguments[1] == "--self-test"
 var callbacks = SableCallbacks(
     changed: { app.changed() },
     newline: { app.editor.newline() ? 1 : 0 },
+    emphasize: { app.editor.wrap($0 != 0 ? "**" : "*") },
     open: { app.chooseAndOpen() },
     save: { app.save(as: $0 != 0) },
     may_close: { app.mayDiscard() ? 1 : 0 }

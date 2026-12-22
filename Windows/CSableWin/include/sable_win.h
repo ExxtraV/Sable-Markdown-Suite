@@ -18,6 +18,7 @@ typedef struct {
 typedef struct {
     void (*changed)(void);        // the text may have changed
     int32_t (*newline)(void);     // Return was pressed; nonzero when it was dealt with
+    void (*emphasize)(int32_t bold);  // Ctrl+B or Ctrl+I
     void (*open)(void);
     void (*save)(int32_t as);
     int32_t (*may_close)(void);
@@ -56,11 +57,20 @@ int32_t sable_choose_file(int32_t saving, uint16_t *path, int32_t capacity);
 /// Writes beside the file and swaps it in, so a failure leaves the old file whole. Returns 0 or a Windows error code.
 uint32_t sable_write_file(const uint16_t *path, const uint8_t *bytes, uint32_t length);
 
+/// Ends the current undo step, so what follows is taken back on its own.
+void sable_end_undo_step(void);
+/// Percent, held to the Mac editor's range. The text column grows and shrinks with it, so lines keep their length.
+void sable_set_zoom(int32_t percent);
+int32_t sable_zoom(void);
+
 // For the self-test: the same messages a keyboard sends.
 void sable_type(uint16_t character);
 void sable_press_return(void);
 void sable_undo(void);
 int32_t sable_can_undo(void);
-void sable_end_undo_step(void);
+/// How far the drawn cursor is from where the next character goes, sideways in pixels, and how tall it is.
+void sable_read_cursor(int32_t *off_by, int32_t *height);
+void sable_set_cursor_probe(int32_t strategy);
+int32_t sable_column_width(void);
 void sable_read_format(int32_t position, SableFormat *format);
 #endif

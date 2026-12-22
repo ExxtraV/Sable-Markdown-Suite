@@ -19,6 +19,8 @@ final class Editor {
     private var previous: NSString = ""
     private var blocks: [MarkdownSpan] = []
     private var frontMatterEnd = 0
+    /// The looks last given to some lines, so the next keystroke there changes only what differs.
+    private var painted: (range: NSRange, looks: [SableFormat])?
     private(set) var fullPasses = 0
     private(set) var regionPasses = 0
 
@@ -64,14 +66,14 @@ final class Editor {
         let text = Self.markdown(now[...])
         var edit = EditTracker()
         edit.record(editedRange: NSRange(location: prefix, length: now.count - suffix - prefix), length: now.count)
-        guard case let .region(range, _) = IncrementalStyling.plan(previous: .init(text: previous, frontMatterEnd: frontMatterEnd), text: text as NSString, edit: edit) else {
+        guard case let .region(range, old) = IncrementalStyling.plan(previous: .init(text: previous, frontMatterEnd: frontMatterEnd), text: text as NSString, edit: edit) else {
             styleEverything(text)
             return true
         }
         blocks = IncrementalStyling.shift(blocks, editStart: prefix, oldEditEnd: oldLength - suffix, delta: now.count - oldLength, oldLength: oldLength)
         previous = text as NSString
         regionPasses += 1
-        paint(range, spans: spans(in: range))
+        paint(range, spans: spans(in: range), after: Edit(old: old, inserted: NSRange(location: prefix, length: now.count - suffix - prefix)))
         return true
     }
 
@@ -117,9 +119,12 @@ final class Editor {
     private static let plain = SableFormat(start: 0, end: 0, color: ink, background: SABLE_NO_COLOR, size: bodySize,
                                            bold: 0, italic: 0, strike: 0, underline: 0, mono: 0)
 
+    /// Where some lines were before an edit, and the characters the edit put in.
+    private struct Edit { var old: NSRange, inserted: NSRange }
+
     /// Works out each character's look first, in the order the Mac editor layers its attributes, then sends the window
     /// one run at a time.
-    private func paint(_ range: NSRange, spans: [MarkdownSpan]) {
+    private func paint(_ range: NSRange, spans: [MarkdownSpan], after edit: Edit? = nil) {
         var looks = [SableFormat](repeating: Self.plain, count: range.length)
         func change(_ part: NSRange, _ body: (inout SableFormat) -> Void) {
             let part = NSIntersectionRange(part, range)
@@ -149,27 +154,48 @@ final class Editor {
         }
         for span in spans { for marker in span.markers { change(marker) { $0.color = Self.marker } } }
 
+        // What each character already looks like, where that's known: everything but the new characters, when these lines
+        // were the last ones painted. Repainting only the differences keeps the line from being laid out again.
+        var known: ArraySlice<SableFormat>?
+        if let edit, let painted, NSIntersectionRange(painted.range, edit.old) == edit.old {
+            let start = edit.old.location - painted.range.location
+            known = painted.looks[start..<(start + edit.old.length)]
+        }
+        let grown = range.length - (edit?.old.length ?? 0)
+        func isCurrent(_ index: Int) -> Bool {
+            guard let known, let edit else { return false }
+            let position = range.location + index
+            if position >= edit.inserted.location, position < NSMaxRange(edit.inserted) { return false }
+            let before = position < edit.inserted.location ? index : index - grown
+            return Self.same(known[known.startIndex + before], looks[index])
+        }
+
         sable_begin_styling()
-        let end = Int32(NSMaxRange(range))
-        sable_format_paragraphs(Int32(range.location), end, 1.3, Self.bodySize * 0.35)
-        // The plain look first, so a passage with little markup takes only a few more calls.
-        var base = Self.plain
-        base.start = Int32(range.location)
-        base.end = end
-        sable_format(&base)
+        let lines = known == nil ? range : edit!.inserted
+        if known == nil || units[lines.location..<NSMaxRange(lines)].contains(13) {
+            sable_format_paragraphs(Int32(lines.location), Int32(NSMaxRange(lines)), 1.3, Self.bodySize * 0.35)
+        }
+        if known == nil {
+            // The plain look first, so a passage with little markup takes only a few more calls.
+            var base = Self.plain
+            base.start = Int32(range.location)
+            base.end = Int32(NSMaxRange(range))
+            sable_format(&base)
+        }
+        func needsPaint(_ index: Int) -> Bool { known == nil ? !Self.same(looks[index], Self.plain) : !isCurrent(index) }
         var index = 0
         while index < looks.count {
+            guard needsPaint(index) else { index += 1; continue }
             var next = index + 1
-            while next < looks.count, Self.same(looks[next], looks[index]) { next += 1 }
-            if !Self.same(looks[index], Self.plain) {
-                var run = looks[index]
-                run.start = Int32(range.location + index)
-                run.end = Int32(range.location + next)
-                sable_format(&run)
-            }
+            while next < looks.count, needsPaint(next), Self.same(looks[next], looks[index]) { next += 1 }
+            var run = looks[index]
+            run.start = Int32(range.location + index)
+            run.end = Int32(range.location + next)
+            sable_format(&run)
             index = next
         }
         sable_end_styling()
+        painted = (range, looks)
     }
 
     static func same(_ a: SableFormat, _ b: SableFormat) -> Bool {
@@ -194,5 +220,42 @@ final class Editor {
         }
         sable_select(Int32(first + edit.selection.location), Int32(first + NSMaxRange(edit.selection)))
         return true
+    }
+
+    // MARK: Bold and italic
+
+    /// Puts a marker on both sides of the selection, or takes it off, or steps out of a passage about to end, by the
+    /// same rules as the Mac editor.
+    func wrap(_ marker: String) {
+        var first: Int32 = 0, last: Int32 = 0
+        sable_get_selection(&first, &last)
+        let start = Int(first), end = min(Int(last), units.count)
+        let mark = Array(marker.utf16), size = mark.count
+        guard start >= 0, start <= end else { return }
+        func holds(_ position: Int) -> Bool { position >= 0 && position + size <= units.count && Array(units[position..<(position + size)]) == mark }
+        if start == end, holds(start) {
+            var line = start, stop = start
+            while line > 0, units[line - 1] != 13 { line -= 1 }
+            while stop < units.count, units[stop] != 13 { stop += 1 }
+            if let exit = MarkdownSyntax.exitOffset(in: Self.markdown(units[line..<stop]), selection: NSRange(location: start - line, length: 0), blocks: []) {
+                sable_select(Int32(line + exit), Int32(line + exit))
+                return
+            }
+        }
+        let selected = Array(units[start..<end])
+        sable_end_undo_step()
+        if selected.count >= size * 2, holds(start), holds(end - size) {
+            replace(start, end, with: Array(selected[size..<(selected.count - size)]), select: start, selected.count - size * 2)
+        } else if holds(start - size), holds(end) {
+            replace(start - size, end + size, with: selected, select: start - size, selected.count)
+        } else {
+            replace(start, end, with: mark + selected + mark, select: start + size, selected.count)
+        }
+        sable_end_undo_step()
+    }
+
+    private func replace(_ start: Int, _ end: Int, with new: [UInt16], select location: Int, _ length: Int) {
+        (new + [0]).withUnsafeBufferPointer { sable_replace(Int32(start), Int32(end), $0.baseAddress!, Int32(new.count)) }
+        sable_select(Int32(location), Int32(location + length))
     }
 }

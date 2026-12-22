@@ -18,6 +18,9 @@ final class SelfTest {
         styling()
         undo()
         lists()
+        cursor()
+        emphasis()
+        zoom()
         files()
         speed()
         note(failures == 0 ? "All checks passed." : "\(failures) checks FAILED.")
@@ -98,6 +101,59 @@ final class SelfTest {
         sable_select(6, 6)
         type("\ntwo")
         check(text == "1. one\n2. two", "a numbered list counts on")
+    }
+
+    private func cursor() {
+        for strategy in 0...4 {
+            sable_set_cursor_probe(Int32(strategy))
+            var worst: Int32 = 0, heights: [Int32] = []
+            for start in ["", "Before.\n\n", "Some words"] {
+                load(start)
+                let end = sable_text_length()
+                sable_select(start == "Some words" ? 0 : end, start == "Some words" ? 0 : end)
+                for unit in "# A wide header".utf16 {
+                    sable_type(unit)
+                    var off: Int32 = 0, height: Int32 = 0
+                    sable_read_cursor(&off, &height)
+                    worst = max(worst, abs(off))
+                    heights.append(height)
+                }
+            }
+            load("Start.")
+            sable_select(6, 6)
+            type(" two words")
+            sable_undo()
+            note("cursor strategy \(strategy): off by at most \(worst) px, heights \(heights), one undo leaves \(text.debugDescription)")
+        }
+        sable_set_cursor_probe(0)
+    }
+
+    private func emphasis() {
+        load("one two three")
+        sable_select(4, 7)
+        app.editor.wrap("**")
+        check(text == "one **two** three" && format(at: 7).bold == 1, "Ctrl+B makes the selection bold (\(text.debugDescription))")
+        app.editor.wrap("**")
+        check(text == "one two three" && format(at: 5).bold == 0, "Ctrl+B again takes it off (\(text.debugDescription))")
+        sable_undo()
+        check(text == "one **two** three", "undo takes back one shortcut at a time (\(text.debugDescription))")
+        load("")
+        app.editor.wrap("*")
+        type("a")
+        app.editor.wrap("*")
+        type(" b")
+        check(text == "*a* b" && format(at: 1).italic == 1 && format(at: 4).italic == 0, "Ctrl+I starts and ends italics while typing (\(text.debugDescription))")
+    }
+
+    private func zoom() {
+        load("One line.")
+        let normal = sable_column_width()
+        sable_set_zoom(65)
+        let small = sable_column_width()
+        sable_set_zoom(10)
+        check(sable_zoom() == 65, "zoom stops at 65%")
+        sable_set_zoom(100)
+        check(abs(Double(small) / Double(normal) - 0.65) < 0.02 && sable_column_width() == normal, "the column narrows with the text (\(normal) px, \(small) px at 65%)")
     }
 
     private func files() {

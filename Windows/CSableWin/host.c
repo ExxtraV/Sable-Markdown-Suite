@@ -32,10 +32,11 @@ static uint32_t paper;
 static BSTR body_font, mono_font;
 static HBRUSH paper_brush;
 static UINT dpi = 96;
-static int styling, composing, swallow_return;
+static int styling, composing, swallow_return, depth, restyled, probe;
 static ULONGLONG last_typed;
 
 static int scaled(int value) { return MulDiv(value, (int)dpi, 96); }
+static int zoomed(int value) { return MulDiv(scaled(value), sable_zoom(), 100); }
 static int key_down(int key) { return (GetKeyState(key) & 0x8000) != 0; }
 
 // The text sits in one centered column. The control fills the window, so its scroll bar stays at the edge.
@@ -44,19 +45,70 @@ static void lay_out(void) {
     GetClientRect(window, &area);
     MoveWindow(edit, 0, 0, area.right, area.bottom, TRUE);
     GetClientRect(edit, &area);
-    int margin = max(scaled(24), (int)(area.right - scaled(700)) / 2);
+    int margin = max(scaled(24), (int)(area.right - zoomed(700)) / 2);
     RECT column = {margin, scaled(36), max(margin + scaled(80), area.right - margin), area.bottom};
     SendMessageW(edit, EM_SETRECT, 0, (LPARAM)&column);
 }
 
 static void paste_plain(void) { SendMessageW(edit, EM_PASTESPECIAL, CF_UNICODETEXT, 0); }
 
+// RichEdit places the cursor from the line as it was before the styling changed it, so it has to be told to look again.
+static void place_cursor(void) {
+    CHARRANGE range;
+    SendMessageW(edit, EM_EXGETSEL, 0, (LPARAM)&range);
+    if (range.cpMin != range.cpMax || GetFocus() != edit) return;
+    if (probe == 1) SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&range);
+    if (probe == 2) {
+        ITextSelection *selection = NULL;
+        ITextDocument_GetSelection(document, &selection);
+        if (selection) {
+            ITextSelection_SetRange(selection, range.cpMin, range.cpMin);
+            ITextSelection_ScrollIntoView(selection, tomStart);
+            ITextSelection_Release(selection);
+        }
+    }
+    if (probe == 3) {
+        int32_t other = range.cpMin > 0 ? range.cpMin - 1 : range.cpMin + 1;
+        CHARRANGE near = {other, other};
+        SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&near);
+        SendMessageW(edit, EM_EXSETSEL, 0, (LPARAM)&range);
+    }
+    if (probe == 4) {
+        DefSubclassProc(edit, WM_KILLFOCUS, 0, 0);
+        DefSubclassProc(edit, WM_SETFOCUS, 0, 0);
+    }
+}
+
+static LRESULT handle(HWND view, UINT message, WPARAM wide, LPARAM data);
+
 static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM data, UINT_PTR id, DWORD_PTR context) {
     (void)id; (void)context;
+    depth++;
+    LRESULT result = handle(view, message, wide, data);
+    if (--depth == 0 && restyled) {
+        restyled = 0;
+        depth++;
+        place_cursor();
+        depth--;
+    }
+    return result;
+}
+
+static LRESULT handle(HWND view, UINT message, WPARAM wide, LPARAM data) {
     switch (message) {
     case WM_PASTE:
         paste_plain();
         return 0;
+    case WM_MOUSEWHEEL:
+        if (GET_KEYSTATE_WPARAM(wide) & MK_CONTROL) {
+            static int turned;
+            turned += GET_WHEEL_DELTA_WPARAM(wide);
+            int steps = turned / (WHEEL_DELTA / 2); // half a notch is 5%
+            turned %= WHEEL_DELTA / 2;
+            if (steps) sable_set_zoom(sable_zoom() + steps * 5);
+            return 0;
+        }
+        break;
     case WM_IME_STARTCOMPOSITION:
         composing = 1;
         break;
@@ -91,6 +143,13 @@ static LRESULT CALLBACK edit_proc(HWND view, UINT message, WPARAM wide, LPARAM d
             paste_plain();
             return 0;
         }
+        if (control && (wide == 'B' || wide == 'I') && !key_down(VK_SHIFT)) {
+            if (callbacks.emphasize && !composing && !(SendMessageW(edit, EM_GETOPTIONS, 0, 0) & ECO_READONLY)) callbacks.emphasize(wide == 'B');
+            return 0;
+        }
+        if (control && (wide == VK_OEM_PLUS || wide == VK_ADD)) { sable_set_zoom(sable_zoom() + 5); return 0; }
+        if (control && (wide == VK_OEM_MINUS || wide == VK_SUBTRACT)) { sable_set_zoom(sable_zoom() - 5); return 0; }
+        if (control && (wide == '0' || wide == VK_NUMPAD0)) { sable_set_zoom(100); return 0; }
         // RichEdit has its own shortcuts for bold, alignment, and spacing. None of them exist in a Markdown file.
         if (control && ((wide >= '0' && wide <= '9') || (wide >= 'A' && wide <= 'Z') || wide >= VK_OEM_1)
             && !(wide == 'A' || wide == 'C' || wide == 'X' || wide == 'Y' || wide == 'Z')) return 0;
@@ -276,6 +335,7 @@ void sable_end_styling(void) {
     ITextDocument_Undo(document, tomResume, NULL);
     ITextDocument_Unfreeze(document, &count);
     styling--;
+    restyled = 1;
 }
 
 void sable_format(const SableFormat *format) {
@@ -304,6 +364,21 @@ void sable_format_paragraphs(int32_t start, int32_t end, float line_spacing, flo
         ITextPara_Release(paragraph);
     }
     if (range) ITextRange_Release(range);
+}
+
+void sable_end_undo_step(void) { SendMessageW(edit, EM_STOPGROUPTYPING, 0, 0); }
+
+int32_t sable_zoom(void) {
+    int numerator = 0, denominator = 0;
+    if (edit) SendMessageW(edit, EM_GETZOOM, (WPARAM)&numerator, (LPARAM)&denominator);
+    return numerator > 0 && denominator > 0 ? MulDiv(numerator, 100, denominator) : 100;
+}
+
+void sable_set_zoom(int32_t percent) {
+    percent = max(65, min(200, percent));
+    if (percent == sable_zoom()) return;
+    SendMessageW(edit, EM_SETZOOM, (WPARAM)percent, 100);
+    lay_out();
 }
 
 // MARK: Dialogs and files
@@ -383,7 +458,25 @@ void sable_press_return(void) {
 }
 void sable_undo(void) { SendMessageW(edit, EM_UNDO, 0, 0); }
 int32_t sable_can_undo(void) { return (int32_t)SendMessageW(edit, EM_CANUNDO, 0, 0); }
-void sable_end_undo_step(void) { SendMessageW(edit, EM_STOPGROUPTYPING, 0, 0); }
+void sable_set_cursor_probe(int32_t strategy) { probe = strategy; }
+
+void sable_read_cursor(int32_t *off_by, int32_t *height) {
+    CHARRANGE range;
+    POINTL expected = {0, 0};
+    GUITHREADINFO shown = {0};
+    shown.cbSize = sizeof shown;
+    SendMessageW(edit, EM_EXGETSEL, 0, (LPARAM)&range);
+    SendMessageW(edit, EM_POSFROMCHAR, (WPARAM)&expected, range.cpMin);
+    GetGUIThreadInfo(GetCurrentThreadId(), &shown);
+    *off_by = shown.hwndCaret == edit ? (int32_t)(shown.rcCaret.left - expected.x) : 9999;
+    *height = (int32_t)(shown.rcCaret.bottom - shown.rcCaret.top);
+}
+
+int32_t sable_column_width(void) {
+    RECT column;
+    SendMessageW(edit, EM_GETRECT, 0, (LPARAM)&column);
+    return (int32_t)(column.right - column.left);
+}
 
 void sable_read_format(int32_t position, SableFormat *format) {
     ZeroMemory(format, sizeof *format);
