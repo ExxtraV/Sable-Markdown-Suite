@@ -38,7 +38,7 @@ Most of Sable's regression coverage lives outside XCTest, in `scripts/check-*.sw
 
 Two things to know before adding or changing one:
 
-- **A check's compile list is exact.** `swiftc` is given only the source files a check needs; a file outside that list can't be referenced. If you add a dependency to code under test, add the new file to every check command (here, in `.github/workflows/check.yml`, and in `Where to customize` in the README) that compiles it.
+- **A check's compile list is exact.** `swiftc` is given only the source files a check needs; a file outside that list can't be referenced. If you add a dependency to code under test, add the new file to every check command (here, in `.github/workflows/check.yml`, and in `docs/code-map.md`) that compiles it.
 - **Some checks need release build artifacts.** Checks that exercise `Quill` app code (not just `QuillCore`) link against `.o` files or `Modules` from a `swift build -c release` output directory, because they use types built as part of the app target. Build first, then point `-I`/the `.o` glob at that directory (see the commands below — substitute `x86_64-apple-macosx` for `arm64-apple-macosx` on Intel).
 
 `.github/workflows/check.yml` is the source of truth for exactly which checks run in CI and in what order; the first block below mirrors it exactly.
