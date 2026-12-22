@@ -1,0 +1,27 @@
+<!doctype html><meta charset=utf8><style>
+*{margin:0;box-sizing:border-box}body{background:transparent;font-family:Charter,"Bitstream Charter",serif}
+.b{margin-bottom:30px;width:1280px;height:460px;position:relative;overflow:hidden;border-radius:18px;background:var(--p);color:var(--i)}
+.d{--p:#131820;--i:#D6DEE8;--m:#4a5464;--e:radial-gradient(ellipse 75% 85% at 50% 48%,rgba(5,7,10,0) 40%,rgba(5,7,10,.6) 100%)}
+.l{--p:#FAFAF8;--i:#30302E;--m:#bdbdb6;--e:none;box-shadow:inset 0 0 0 1px rgba(48,48,46,.14)}
+.b::after{content:"";position:absolute;inset:0;background:var(--e);z-index:0}
+.t{position:absolute;left:76px;top:50%;transform:translateY(-50%);width:800px;z-index:1;
+ }
+.t p{font-size:25px;line-height:43px;color:var(--m)}
+.t p.a{-webkit-mask:linear-gradient(transparent,#000 95%)}.t p.z{-webkit-mask:linear-gradient(#000 5%,transparent)}
+h1{font-size:62px;line-height:1.1;letter-spacing:-.8px;margin:34px 0 34px;white-space:nowrap;display:flex;align-items:center}
+h1 i{font-style:normal;color:var(--m);font-weight:400;margin-right:20px}
+h1 u{flex:none;width:4px;height:62px;background:var(--i);margin-left:12px;border-radius:2px}
+.s{position:absolute;right:56px;top:50%;width:330px;transform:translateY(-50%);z-index:1}
+.soc{height:640px;border-radius:0}.soc .t{top:50%}
+.fr{width:1440px;padding:24px 40px 64px}.fr img{display:block;width:1360px;border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.28),0 0 0 1px rgba(128,128,128,.28)}
+.tri{position:relative;width:1360px;height:811px;border-radius:14px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.28),0 0 0 1px rgba(128,128,128,.28)}
+.tri img{position:absolute;inset:0;border-radius:0;box-shadow:none}
+.btn{display:inline-block;padding:15px 34px;border-radius:12px;font:700 22px Charter,serif;margin:10px}</style>
+<script>
+const A=`Behind the boat, the lamps of Northwatch were going out one street at a time, the way they did whenever the tide began to fall.`,Z=`The ferryman stood at the stern with his pole across his shoulders, a long gray shape against a grayer sky, letting the current do most of the work.`;
+const A2=`Mara Venn held the silver key flat against her palm and did not close her fingers around it. <em>Not yet</em>, she thought. `+A, Z2=Z+` Tam Orrin never looked back at the city.`;
+const b=(id,c,m,a,z)=>`<div id=${id} class="b ${c}"><div class=t><p class=a>${a}</p><h1><i>#</i>Sable Markdown Writer<u></u></h1><p class=z>${z}</p></div><img class=s src=${m}></div>`;
+document.write(`<span class=btn id=download-light style='background:#30302E;color:#FAFAF8'>Download for Mac</span><span class=btn id=download-dark style='background:#D6DEE8;color:#131820'>Download for Mac</span>`+b('banner-dark','d','../../../Assets/sable-logo-reverse.png',A,Z)+b('banner-light','l','../../../Assets/sable-logo.png',A,Z)+b('social-preview','d soc','../../../Assets/sable-logo-reverse.png',A2,Z2)+
+[['focus','still-focus.webp'],['cards','still-cards.webp']].map(([i,s])=>`<div class=fr id=${i}><img src=${s}></div>`).join('')+
+`<div class=fr id=themes><div class=tri><img src=../../../website/screenshots/writing-midnight.jpg><img src=../../../website/screenshots/writing-paper.jpg style="clip-path:polygon(40% 0,100% 0,100% 100%,33% 100%)"><img src=../../../website/screenshots/writing-arcane.jpg style="clip-path:polygon(64% 0,100% 0,100% 100%,57% 100%)"></div></div>`);
+</script>
