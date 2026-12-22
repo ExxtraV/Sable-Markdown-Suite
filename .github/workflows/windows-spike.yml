@@ -1,0 +1,115 @@
+name: Windows experiment
+# Spike for a possible Windows edition (docs/windows-spike.md). Separate from "Build and check" so its results never
+# gate a Mac change. It builds QuillCore with Swift for Windows and runs its tests, then reports how much of the app's
+# platform-neutral logic also compiles there.
+on:
+  pull_request:
+    paths:
+      - Package.swift
+      - Sources/**
+      - Tests/**
+      - Windows/**
+      - .github/workflows/windows-spike.yml
+  push:
+    branches: [main]
+    paths:
+      - Package.swift
+      - Sources/**
+      - Tests/**
+      - Windows/**
+      - .github/workflows/windows-spike.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  windows-core:
+    runs-on: windows-latest
+    steps:
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Swift version
+        run: swift --version
+      - name: Build QuillCore
+        run: swift build --target QuillCore
+      - name: Run QuillCore tests
+        run: swift test
+      - name: Build Sable Lightweight
+        run: swift build -c release --product SableWin
+      # Everything the program needs goes in one folder, so it runs on a PC with nothing else installed.
+      - name: Package Sable Lightweight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = (swift build -c release --show-bin-path).Trim()
+          $out = 'build/Sable Lightweight'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "$bin/SableWin.exe" "$out/Sable Lightweight.exe"
+          $runtime = Split-Path (Get-Command swiftCore.dll).Source
+          Copy-Item "$runtime/*.dll" $out
+          $vc = Get-ChildItem 'C:/Program Files*/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT' -Directory | Sort-Object FullName | Select-Object -Last 1
+          Copy-Item "$vc/*.dll" $out
+          $mt = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/mt.exe' | Sort-Object FullName | Select-Object -Last 1
+          & $mt -nologo -manifest Windows/SableWin.manifest "-outputresource:$out/Sable Lightweight.exe;#1"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem $out | Format-Table Name, Length
+      - name: Check the packaged app without Swift on the PATH
+        shell: pwsh
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          $exe = (Resolve-Path 'build/Sable Lightweight/Sable Lightweight.exe').Path
+          $report = Join-Path $env:RUNNER_TEMP 'report.txt'
+          $test = Start-Process $exe -ArgumentList '--self-test', "`"$report`"" -PassThru
+          if (-not $test.WaitForExit(300000)) { $test.Kill(); Write-Output 'Timed out' }
+          if (Test-Path $report) { Get-Content $report }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          foreach ($scene in 'menu', 'theme', 'typeface', 'writing', 'light', 'reading', 'arcane', 'cosmic', 'focus') {
+            $app = Start-Process $exe -ArgumentList '--sample', $scene -PassThru
+            Start-Sleep 2
+            if ($scene -eq 'menu') {
+              # With the View menu open, so its colors show too.
+              (New-Object -ComObject WScript.Shell).AppActivate($app.Id) | Out-Null
+              [System.Windows.Forms.SendKeys]::SendWait('%v')
+              Start-Sleep 1
+            }
+            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+            # A small copy goes in the log, so the window can be looked at without downloading anything.
+            $small = New-Object System.Drawing.Bitmap $picture, 1024, ([int](1024 * $area.Height / $area.Width))
+            $bytes = New-Object System.IO.MemoryStream
+            $small.Save($bytes, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            [Convert]::ToBase64String($bytes.ToArray()) -split '(.{1000})' | Where-Object { $_ } | ForEach-Object { "SCREENSHOT $scene $_" }
+            if ($app.HasExited) { Write-Output "The window closed by itself: $($app.ExitCode)"; exit 1 }
+            $app.Kill()
+          }
+          Write-Output "Self-test exit code: $($test.ExitCode)"
+          exit $test.ExitCode
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: sable-lightweight-windows
+          path: build/Sable Lightweight/
+      # Logic that lives in the Mac app target but imports only Foundation. Informational for now: a failure here is a
+      # finding for the spike (it lists what would need a Windows replacement), not a broken build.
+      - name: Build the app's platform-neutral logic
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SABLE_WINDOWS_LOGIC: "1"
+        run: |
+          # A release build compiles the module as a whole, so one bad file doesn't hide the errors in the others.
+          $out = & swift build -c release --target QuillLogic 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Output $out
+          $failing = [regex]::Matches($out, '(\w+)\.swift:\d+:\d+: (?:\x1b\[[0-9;]*m)*error') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $summary = @("## App logic on Windows", "", "16 Foundation-only files from the app target, built as QuillLogic.")
+          if ($code -eq 0) { $summary += "All of them compile on Windows." }
+          else { $summary += "Files with errors: $($failing -join ', ')" }
+          $summary -join "`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          exit $code

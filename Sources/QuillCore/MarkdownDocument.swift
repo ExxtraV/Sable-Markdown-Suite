@@ -102,7 +102,7 @@ public enum MarkdownBlocks {
         var cuts: [(at: Int, length: Int)] = []
         var cleaned = source as String
         if source.range(of: "<!--").location != NSNotFound, let pattern = try? NSRegularExpression(pattern: MarkdownLines.commentPattern) {
-            let kept = NSMutableString()
+            let kept = NSMutableString(string: "")
             var cursor = 0
             for match in pattern.matches(in: source as String, range: NSRange(location: 0, length: source.length)) {
                 kept.append(source.substring(with: NSRange(location: cursor, length: match.range.location - cursor)))
@@ -224,6 +224,7 @@ public enum MarkdownBlocks {
     /// Bold, italic, code, strikethrough, and link runs. Images inside a paragraph are dropped, keeping the page to words.
     public static func runs(_ inline: String) -> [MarkdownRun] {
         let withoutImages = inline.replacingOccurrences(of: "!\\[[^\\]]*\\]\\([^)]*\\)", with: "", options: .regularExpression)
+        #if canImport(Darwin)
         guard let parsed = try? AttributedString(markdown: withoutImages, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
             return [MarkdownRun(text: withoutImages)]
         }
@@ -238,6 +239,10 @@ public enum MarkdownBlocks {
             } else { result.append(piece) }
         }
         return result
+        #else
+        // Foundation outside Apple platforms has no Markdown parser.
+        return spanRuns(withoutImages)
+        #endif
     }
 
     public static func plain(_ runs: [MarkdownRun]) -> String { runs.map(\.text).joined() }
