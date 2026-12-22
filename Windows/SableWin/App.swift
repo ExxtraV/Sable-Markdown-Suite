@@ -1,10 +1,13 @@
 import CSableWin
 import Foundation
+import QuillCore
 
 /// The open document and what the File menu does with it.
 final class App {
     let editor = Editor()
+    var settings = Settings()
     private var file: TextFile?
+    private var matches: [NSRange] = []
     /// The text as last opened or saved.
     private var saved = ""
     private var readOnly = false
@@ -12,9 +15,12 @@ final class App {
 
     private var name: String { file.map { URL(fileURLWithPath: $0.path).lastPathComponent } ?? "Untitled" }
 
-    func showSample() {
+    func showSample() { show(sampleText) }
+    func startEmpty() { show("") }
+
+    private func show(_ text: String) {
         file = nil
-        editor.load(sampleText.replacingOccurrences(of: "\n", with: "\r"))
+        editor.load(text.replacingOccurrences(of: "\n", with: "\r"))
         settle()
     }
 
@@ -23,7 +29,7 @@ final class App {
     func open(path: String) -> String? {
         let opened: TextFile
         do { opened = try TextFile(path: path) } catch TextFile.Problem.notText {
-            return "That file isn't UTF-8 text, so this test can't open it. Nothing was changed."
+            return "That file isn't UTF-8 text, so Sable can't open it. Nothing was changed."
         } catch { return "That file couldn't be read. Nothing was changed." }
         file = opened
         editor.load(opened.editorText)
@@ -44,10 +50,11 @@ final class App {
     }
 
     private func showTitle() {
-        withUTF16("\(showsEdited ? "• " : "")\(name)\(readOnly ? " (read only)" : "") · Sable editor test") { title, _ in sable_set_title(title) }
+        withUTF16("\(showsEdited ? "• " : "")\(name)\(readOnly ? " (read only)" : "") · Sable Lightweight") { title, _ in sable_set_title(title) }
     }
 
-    private var edited: Bool { !readOnly && editor.editorText != saved }
+    var canWrite: Bool { !readOnly }
+    var edited: Bool { !readOnly && editor.editorText != saved }
 
     func changed() {
         guard editor.textChanged(), !showsEdited, !readOnly else { return }
@@ -78,7 +85,93 @@ final class App {
 
     func chooseAndOpen() {
         guard mayDiscard(), let path = choose(saving: false) else { return }
-        if let message = open(path: path) { alert(message) }
+        openAndRemember(path)
+    }
+
+    func openAndRemember(_ path: String) {
+        let message = open(path: path)
+        if file?.path == path { settings.remember(path) } else { settings.forget(path) }
+        Commands.showRecent(settings.recent)
+        if let message { alert(message) }
+    }
+
+    func openRecent(_ index: Int) {
+        guard settings.recent.indices.contains(index), mayDiscard() else { return }
+        openAndRemember(settings.recent[index])
+    }
+
+    func new() { if mayDiscard() { startEmpty() } }
+
+    /// Another program may have changed the file while this window was in the background. With nothing unsaved here, the
+    /// new version simply appears; otherwise saving asks first.
+    func cameToFront() {
+        guard let file, !edited, file.changedOnDisk else { return }
+        var start: Int32 = 0, end: Int32 = 0
+        sable_get_selection(&start, &end)
+        open(path: file.path)
+        let length = sable_text_length()
+        sable_select(min(start, length), min(end, length))
+    }
+
+    // MARK: Look
+
+    func applyLook() {
+        Editor.theme = ThemePalette.named(settings.theme)
+        Editor.bodySize = Float(settings.size)
+        withLook { look in var look = look; sable_set_look(&look) }
+        if editor.focusing != settings.focus { editor.focusing = settings.focus } else { editor.restyleAll() }
+        Commands.check(settings)
+    }
+
+    func withLook<Result>(_ body: (SableLook) -> Result) -> Result {
+        withUTF16(settings.font) { font, _ in
+            withUTF16("Consolas") { mono, _ in
+                body(SableLook(paper: Editor.paper, ink: Editor.ink, dark: Editor.theme.dark ? 1 : 0, body_font: font, mono_font: mono))
+            }
+        }
+    }
+
+    func change(_ body: (inout Settings) -> Void) {
+        body(&settings)
+        applyLook()
+        settings.save()
+    }
+
+    // MARK: Find
+
+    func find(_ action: Int32) {
+        if action == SABLE_FIND_CLOSE { sable_show_find(0); return }
+        var buffer = [UInt16](repeating: 0, count: 1024)
+        let count = Int(sable_find_text(&buffer, Int32(buffer.count)))
+        let query = String(decoding: buffer.prefix(count), as: UTF16.self)
+        matches = editor.matches(of: query)
+        guard !matches.isEmpty else {
+            withUTF16(query.isEmpty ? "" : "Not found") { text, _ in sable_set_find_note(text) }
+            return
+        }
+        var start: Int32 = 0, end: Int32 = 0
+        sable_get_selection(&start, &end)
+        let index: Int
+        switch action {
+        case SABLE_FIND_PREVIOUS: index = matches.lastIndex { $0.location < Int(start) } ?? matches.count - 1
+        case SABLE_FIND_NEXT: index = matches.firstIndex { $0.location >= Int(start == end ? start : start + 1) } ?? 0
+        default: index = matches.firstIndex { $0.location >= Int(start) } ?? 0
+        }
+        sable_select(Int32(matches[index].location), Int32(NSMaxRange(matches[index])))
+        withUTF16("\(index + 1) of \(matches.count)") { text, _ in sable_set_find_note(text) }
+    }
+
+    // MARK: Closing
+
+    /// Nonzero when the window may close. What it looked like is remembered for next time.
+    func close() -> Bool {
+        guard mayDiscard() else { return false }
+        var place = [Int32](repeating: 0, count: 5)
+        sable_get_place(&place)
+        settings.window = place
+        settings.zoom = Int(sable_zoom())
+        settings.save()
+        return true
     }
 
     @discardableResult
@@ -94,6 +187,9 @@ final class App {
             alert("The file couldn't be saved (Windows error \(code)). Your writing is still in this window.")
             return false
         }
+        settings.remember(path)
+        settings.save()
+        Commands.showRecent(settings.recent)
         return true
     }
 
@@ -106,7 +202,7 @@ final class App {
         }
     }
 
-    private func alert(_ message: String) { withUTF16(message) { text, _ in sable_alert(text) } }
+    func alert(_ message: String) { withUTF16(message) { text, _ in sable_alert(text) } }
     private func ask(_ message: String, cancel: Bool = false) -> Int32 { withUTF16(message) { text, _ in sable_ask(text, cancel ? 1 : 0) } }
     private func choose(saving: Bool) -> String? {
         var buffer = [UInt16](repeating: 0, count: 32768)

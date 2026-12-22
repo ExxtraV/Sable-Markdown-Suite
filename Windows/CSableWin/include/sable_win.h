@@ -2,7 +2,7 @@
 #define SABLE_WIN_H
 #include <stdint.h>
 
-// The Win32 side of the Windows editor test: one window holding one RichEdit control. It knows nothing about Markdown.
+// The Win32 side of Sable Lightweight for Windows: one window holding one RichEdit control. It knows nothing about Markdown.
 // Text crosses this boundary as UTF-16 with "\r" between paragraphs, which is how RichEdit counts characters.
 // Built on Windows only; see docs/windows-spike.md.
 
@@ -18,19 +18,48 @@ typedef struct {
 typedef struct {
     void (*changed)(void);        // the text may have changed
     int32_t (*newline)(void);     // Return was pressed; nonzero when it was dealt with
-    void (*emphasize)(int32_t bold);  // Ctrl+B or Ctrl+I
-    void (*open)(void);
-    void (*save)(int32_t as);
+    void (*moved)(void);          // the cursor or the selection changed
+    void (*command)(int32_t id);  // a menu item or its shortcut
+    void (*find)(int32_t action); // something happened in the find bar: SABLE_FIND_...
+    void (*activated)(void);      // the window came to the front
     int32_t (*may_close)(void);
 } SableCallbacks;
 
 typedef struct {
-    uint32_t paper;
+    uint32_t paper, ink;
     int32_t dark;
     const uint16_t *body_font, *mono_font;
 } SableLook;
 
-int32_t sable_start(const SableCallbacks *callbacks, const SableLook *look, int32_t visible);
+// Macros rather than enums, so Swift sees plain Int32 constants.
+#define SABLE_FIND_CHANGED 0
+#define SABLE_FIND_NEXT 1
+#define SABLE_FIND_PREVIOUS 2
+#define SABLE_FIND_CLOSE 3
+#define SABLE_CONTROL 1
+#define SABLE_SHIFT 2
+#define SABLE_UNDO 0
+#define SABLE_REDO 1
+#define SABLE_CUT 2
+#define SABLE_COPY 3
+#define SABLE_PASTE 4
+#define SABLE_SELECT_ALL 5
+
+/// Menus are added before the window opens. A parent of 0 is the menu bar. A command of 0 is a separator, and a key of 0
+/// means the item has no shortcut of its own.
+int32_t sable_add_menu(const uint16_t *title, int32_t parent);
+void sable_add_item(int32_t menu, int32_t command, const uint16_t *title, int32_t key, int32_t modifiers);
+void sable_clear_menu(int32_t menu);
+void sable_check_item(int32_t command, int32_t on);
+void sable_enable_item(int32_t command, int32_t on);
+
+/// `place` is left, top, right, bottom, and whether the window was maximized, or null for wherever Windows likes.
+int32_t sable_start(const SableCallbacks *callbacks, const SableLook *look, const int32_t *place);
+void sable_get_place(int32_t place[5]);
+void sable_set_look(const SableLook *look);
+int32_t sable_full_screen(void);
+void sable_set_full_screen(int32_t on);
+void sable_quit(void);
 int32_t sable_loop(void);
 
 int32_t sable_text_length(void);
@@ -42,11 +71,21 @@ void sable_replace(int32_t start, int32_t end, const uint16_t *text, int32_t len
 void sable_get_selection(int32_t *start, int32_t *end);
 void sable_select(int32_t start, int32_t end);
 void sable_set_read_only(int32_t read_only);
+/// What an ordinary Edit menu item does, in the find field when that's where the cursor is.
+void sable_edit(int32_t action);
+
+void sable_show_find(int32_t on);
+int32_t sable_find_shown(void);
+int32_t sable_find_text(uint16_t *buffer, int32_t capacity);
+void sable_set_find_text(const uint16_t *text);
+void sable_set_find_note(const uint16_t *text);
 
 /// Formatting between these two is drawn once, at the end, and never becomes an undo step.
 void sable_begin_styling(void);
 void sable_end_styling(void);
 void sable_format(const SableFormat *format);
+/// The look of the first character typed on an empty page.
+void sable_set_base(const SableFormat *format);
 void sable_format_paragraphs(int32_t start, int32_t end, float line_spacing, float space_after);
 
 void sable_set_title(const uint16_t *title);

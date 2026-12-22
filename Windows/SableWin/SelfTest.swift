@@ -23,6 +23,11 @@ final class SelfTest {
         zoom()
         room()
         files()
+        commands()
+        look()
+        focus()
+        find()
+        remembering()
         speed()
         note(failures == 0 ? "All checks passed." : "\(failures) checks FAILED.")
         try? lines.joined(separator: "\n").write(toFile: reportPath, atomically: true, encoding: .utf8)
@@ -57,6 +62,13 @@ final class SelfTest {
         check(format(at: 14).size > format(at: 0).size, "a heading is larger")
 
         // Restyling only the lines around each edit must look the same as styling everything from scratch.
+        randomEdits()
+        app.editor.focusing = true
+        randomEdits()
+        app.editor.focusing = false
+    }
+
+    private func randomEdits() {
         load(sampleText)
         var seed: UInt64 = 7
         func random(_ below: Int) -> Int {
@@ -76,7 +88,7 @@ final class SelfTest {
             app.editor.restyleAll()
             for (index, look) in shown.enumerated() where !Editor.same(look, format(at: index)) { mismatches += 1 }
         }
-        check(mismatches == 0, "300 random edits look the same as a fresh styling (\(mismatches) characters differ)")
+        check(mismatches == 0, "300 random edits\(app.editor.focusing ? " with paragraph focus" : "") look the same as a fresh styling (\(mismatches) characters differ)")
         check(app.editor.regionPasses > regions, "most edits restyle only nearby lines (\(app.editor.regionPasses - regions) of 300)")
     }
 
@@ -228,6 +240,114 @@ final class SelfTest {
         let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         check(!left.contains { $0.hasSuffix(".new") || $0.hasSuffix(".old") }, "no temporary files are left behind")
         app.showSample()
+    }
+
+    private func commands() {
+        func run(_ command: Commands.Command) { Commands.run(command.rawValue, in: app) }
+        load("One\nTwo")
+        sable_select(0, 0)
+        run(.heading)
+        check(text == "# One\nTwo" && format(at: 3).bold == 1, "the heading command makes a heading (\(text.debugDescription))")
+        sable_undo()
+        check(text == "One\nTwo", "one undo takes it back (\(text.debugDescription))")
+        sable_select(0, 7)
+        run(.bullets)
+        check(text == "- One\n- Two", "the list command marks every selected line (\(text.debugDescription))")
+        load("word")
+        sable_select(0, 4)
+        run(.link)
+        check(text.hasPrefix("[word]("), "the link command wraps the selection (\(text.debugDescription))")
+        load("One")
+        run(.selectAll)
+        type("x")
+        check(text == "x", "Select All selects the page (\(text.debugDescription))")
+        load("a < b & c")
+        let width = sable_column_width()
+        run(.fullScreen)
+        check(sable_full_screen() == 1, "full screen fills the screen")
+        run(.fullScreen)
+        check(sable_full_screen() == 0 && sable_column_width() == width, "and gives the window back")
+    }
+
+    private func look() {
+        load("Ink and [a link](x)")
+        for spec in Commands.themes {
+            app.change { $0.theme = spec.id }
+            if format(at: 0).color != Editor.ink { check(false, "\(spec.name) colors the text") }
+        }
+        check(true, "\(Commands.themes.count) themes apply")
+        app.change { $0.theme = "paper"; $0.font = "Cambria"; $0.size = 18 }
+        check(format(at: 0).size == 18 && format(at: 0).color == Editor.ink, "text size and theme apply to what's on the page")
+        load("")
+        type("a")
+        check(format(at: 0).size == 18, "and to what's typed next")
+        app.change { $0 = Settings() }
+        check(format(at: 0).size == 14, "and go back")
+    }
+
+    private func focus() {
+        load("First one.\n\nSecond\nstill second.\n\nThird.")
+        app.editor.focusing = true
+        let ink = Editor.ink
+        sable_select(14, 14)
+        check(format(at: 0).color != ink && format(at: 13).color == ink && format(at: 22).color == ink && format(at: 36).color != ink,
+              "paragraph focus dims everything but the paragraph with the cursor")
+        sable_select(sable_text_length(), sable_text_length())
+        check(format(at: 13).color != ink && format(at: 36).color == ink, "and follows the cursor")
+        type("\n\nNew")
+        let end = Int(sable_text_length()) - 1
+        check(format(at: end).color == ink && format(at: 36).color != ink, "a new paragraph is lit as it's typed (\(text.debugDescription))")
+        app.editor.focusing = false
+        check(format(at: 0).color == ink, "turning it off lights the page again")
+    }
+
+    private func find() {
+        load("The harbor. the Harbor, THE HARBOR. É é")
+        sable_select(0, 0)
+        sable_show_find(1)
+        withUTF16("harbor") { text, _ in sable_set_find_text(text) }
+        func selected() -> Int32 { var start: Int32 = 0, end: Int32 = 0; sable_get_selection(&start, &end); return end - start == 6 ? start : -1 }
+        var found = [selected()]
+        for _ in 1...3 { app.find(SABLE_FIND_NEXT); found.append(selected()) }
+        app.find(SABLE_FIND_PREVIOUS)
+        found.append(selected())
+        check(found == [4, 16, 28, 4, 28], "Find goes through every match, whatever its capitals, and around (\(found))")
+        check(app.editor.matches(of: "é").count == 2, "accented letters match either way too")
+        check(app.editor.matches(of: "ship").isEmpty && app.editor.matches(of: "").isEmpty, "no match is no match")
+        check(text == "The harbor. the Harbor, THE HARBOR. É é", "finding changes nothing")
+        app.find(SABLE_FIND_CLOSE)
+        check(sable_find_shown() == 0, "the find bar closes")
+    }
+
+    private func remembering() {
+        Settings.path = folder.appendingPathComponent("made for it/settings.json").path
+        defer { Settings.path = nil }
+        check(Settings.load() == Settings(), "with nothing remembered, the usual look")
+        var settings = Settings()
+        settings.theme = "parchment"
+        settings.size = 16
+        settings.window = [10, 20, 900, 700, 0]
+        for index in 1...10 { settings.remember("C:\\Story \(index).md") }
+        settings.remember("c:\\story 5.md")
+        settings.save()
+        check(Settings.load() == settings && settings.recent.count == 8 && settings.recent[0] == "c:\\story 5.md", "settings and recent files come back (\(settings.recent.count) files)")
+        try? Data("{\"size\": \"big\", \"theme\": \"mist\", \"window\": [1]}".utf8).write(to: URL(fileURLWithPath: Settings.path!))
+        let partly = Settings.load()
+        check(partly.theme == "mist" && partly.size == 14 && partly.window == nil, "a damaged setting falls back by itself")
+        try? Data("not json".utf8).write(to: URL(fileURLWithPath: Settings.path!))
+        check(Settings.load() == Settings(), "a damaged file falls back to the usual look")
+
+        let story = folder.appendingPathComponent("story.md")
+        try? Data("Before".utf8).write(to: story)
+        _ = app.open(path: story.path)
+        try? Data("After".utf8).write(to: story)
+        app.cameToFront()
+        check(text == "After", "a file changed elsewhere shows its new version")
+        type("Mine ")
+        try? Data("Again".utf8).write(to: story)
+        app.cameToFront()
+        check(text == "Mine After", "but never over unsaved writing (\(text.debugDescription))")
+        app.startEmpty()
     }
 
     // MARK: Speed

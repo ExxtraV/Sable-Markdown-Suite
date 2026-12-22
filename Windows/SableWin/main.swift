@@ -6,26 +6,36 @@ nonisolated(unsafe) let app = App()
 
 let arguments = CommandLine.arguments
 let testing = arguments.count > 2 && arguments[1] == "--self-test"
+// The checks' picture of the window: the usual look, with something on the page.
+let showingSample = arguments.count > 1 && arguments[1] == "--sample"
+
+if !testing && !showingSample { Settings.path = Settings.usualPath }
+app.settings = Settings.load()
 
 var callbacks = SableCallbacks(
     changed: { app.changed() },
     newline: { app.editor.newline() ? 1 : 0 },
-    emphasize: { app.editor.wrap($0 != 0 ? "**" : "*") },
-    open: { app.chooseAndOpen() },
-    save: { app.save(as: $0 != 0) },
-    may_close: { app.mayDiscard() ? 1 : 0 }
+    moved: { app.editor.cursorMoved() },
+    command: { Commands.run($0, in: app) },
+    find: { app.find($0) },
+    activated: { app.cameToFront() },
+    may_close: { app.close() ? 1 : 0 }
 )
-let started = withUTF16("Georgia") { body, _ in
-    withUTF16("Consolas") { mono, _ in
-        var look = SableLook(paper: Editor.paper, dark: Editor.theme.dark ? 1 : 0, body_font: body, mono_font: mono)
-        return sable_start(&callbacks, &look, 1)
-    }
+Commands.build()
+Commands.showRecent(app.settings.recent)
+let started = app.withLook { look in
+    var look = look
+    guard let place = app.settings.window else { return sable_start(&callbacks, &look, nil) }
+    return place.withUnsafeBufferPointer { sable_start(&callbacks, &look, $0.baseAddress) }
 }
 guard started != 0 else { exit(2) }
+app.applyLook()
+sable_set_zoom(Int32(app.settings.zoom))
 
-if testing {
-    exit(SelfTest(app: app, reportPath: arguments[2]).run() ? 0 : 1)
+if testing { exit(SelfTest(app: app, reportPath: arguments[2]).run() ? 0 : 1) }
+if showingSample { app.showSample() } else {
+    app.startEmpty()
+    // Double-clicking a file in Explorer starts the app with the file's path.
+    if arguments.count > 1 { app.openAndRemember(URL(fileURLWithPath: arguments[1]).path.replacingOccurrences(of: "/", with: "\\")) }
 }
-app.showSample()
-if arguments.count > 1, let message = app.open(path: arguments[1]) { withUTF16(message) { text, _ in sable_alert(text) } }
 exit(sable_loop())

@@ -12,13 +12,17 @@ func withUTF16<Result>(_ string: String, _ body: (UnsafePointer<UInt16>, Int32) 
 /// Keeps the window's text styled as Markdown. QuillCore finds the spans, and decides how little of the text a keystroke
 /// has to restyle, exactly as it does for the Mac editor.
 final class Editor {
-    static let bodySize: Float = 14
-    static let theme = ThemePalette.named("midnight")
+    nonisolated(unsafe) static var bodySize: Float = 14
+    nonisolated(unsafe) static var theme = ThemePalette.named("midnight") { didSet { colors = Colors(theme) } }
+    nonisolated(unsafe) private static var colors = Colors(theme)
 
     private var units: [UInt16] = []
     private var previous: NSString = ""
     private var blocks: [MarkdownSpan] = []
     private var frontMatterEnd = 0
+    /// Dims everything but the paragraph being written.
+    var focusing = false { didSet { if focusing != oldValue { restyleAll() } } }
+    private var focus = NSRange(location: 0, length: 0)
     /// The looks last given to some lines, so the next keystroke there changes only what differs.
     private var painted: (range: NSRange, looks: [SableFormat])?
     private(set) var fullPasses = 0
@@ -43,6 +47,7 @@ final class Editor {
 
     func restyleAll() {
         units = Self.read()
+        if units.isEmpty { var plain = Self.plain; sable_set_base(&plain) }
         let text = Self.markdown(units[...])
         styleEverything(text)
     }
@@ -73,6 +78,8 @@ final class Editor {
         blocks = IncrementalStyling.shift(blocks, editStart: prefix, oldEditEnd: oldLength - suffix, delta: now.count - oldLength, oldLength: oldLength)
         previous = text as NSString
         regionPasses += 1
+        let was = moved(focus, from: prefix, to: oldLength - suffix, by: now.count - oldLength)
+        focus = focusRange()
         // Typing a letter beside the same letter reads the same whichever of the two is new, so every place the edit could
         // have happened counts as new.
         let added = now.count - suffix - prefix, removed = oldLength - suffix - prefix
@@ -83,6 +90,7 @@ final class Editor {
             while first > range.location, longer[first - 1] == longer[first - 1 + step] { first -= 1 }
         }
         paint(range, spans: spans(in: range), after: Edit(old: old, inserted: NSRange(location: first, length: prefix + added - first)))
+        if focusing, focus != was { repaint(was); repaint(focus) }
         return true
     }
 
@@ -91,6 +99,7 @@ final class Editor {
         blocks = MarkdownSyntax.blocks(in: text)
         frontMatterEnd = max(NSMaxRange(MarkdownLines.frontMatterRange(in: text)), Prose.frontMatterEnd(in: text))
         fullPasses += 1
+        focus = focusRange()
         let whole = NSRange(location: 0, length: units.count)
         paint(whole, spans: MarkdownSyntax.spans(in: text, range: whole, blocks: blocks))
     }
@@ -111,22 +120,86 @@ final class Editor {
         return MarkdownSyntax.spans(in: local, range: NSRange(location: lead, length: range.length), blocks: near).map { $0.shifted(by: start) }
     }
 
+    // MARK: Focus
+
+    /// The cursor moved without the text changing.
+    func cursorMoved() {
+        guard focusing else { return }
+        var start: Int32 = 0, end: Int32 = 0
+        sable_get_selection(&start, &end)
+        guard start == end else { return } // selecting text shouldn't change what's lit
+        let old = focus
+        focus = focusRange()
+        guard focus != old else { return }
+        repaint(old)
+        repaint(focus)
+    }
+
+    /// The paragraph holding the cursor. QuillCore gets only the text between the nearest empty lines, which is all it
+    /// would look at, instead of a copy of the whole manuscript.
+    private func focusRange() -> NSRange {
+        guard focusing else { return NSRange(location: 0, length: 0) }
+        var first: Int32 = 0, last: Int32 = 0
+        sable_get_selection(&first, &last)
+        let caret = min(max(0, Int(last)), units.count)
+        var start = caret, end = caret
+        while start > 0, !(units[start - 1] == 13 && start < units.count && units[start] == 13) { start -= 1 }
+        while end < units.count, !(units[end] == 13 && end + 1 < units.count && units[end + 1] == 13) { end += 1 }
+        end = min(units.count, end + 2)
+        let local = FocusParagraph.range(in: Self.markdown(units[start..<end]), caret: caret - start)
+        return NSRange(location: start + local.location, length: local.length)
+    }
+
+    /// Where a range is after the text from `start` to `end` grew by `delta`.
+    private func moved(_ range: NSRange, from start: Int, to end: Int, by delta: Int) -> NSRange {
+        let first = range.location <= start ? range.location : range.location >= end ? range.location + delta : start
+        let last = NSMaxRange(range) >= end ? NSMaxRange(range) + delta : min(NSMaxRange(range), start)
+        return NSRange(location: first, length: max(0, last - first))
+    }
+
+    private func repaint(_ range: NSRange) {
+        var first = min(range.location, units.count), last = min(NSMaxRange(range), units.count)
+        while first > 0, units[first - 1] != 13 { first -= 1 }
+        while last < units.count, last == first || units[last - 1] != 13 { last += 1 }
+        let lines = NSRange(location: first, length: last - first)
+        if lines.length > 0 { paint(lines, spans: spans(in: lines)) }
+    }
+
     // MARK: Painting
 
     private static func color(_ rgb: RGB) -> UInt32 {
         func byte(_ value: Double) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
         return byte(rgb.red) | byte(rgb.green) << 8 | byte(rgb.blue) << 16
     }
-    static let paper = color(theme.paperColor)
-    private static let levels = ThemePalette.dimLevels(dark: theme.dark, increasedContrast: false)
-    private static let ink = color(theme.inkColor)
-    private static let marker = color(theme.inkColor.over(theme.paperColor, alpha: levels.marker))
-    private static let muted = color(theme.inkColor.over(theme.paperColor, alpha: levels.muted))
-    private static let shade = color(theme.inkColor.over(theme.paperColor, alpha: 0.1))
-    private static let link = color(RGB(hex: "7FB2F0")!)
+    static var paper: UInt32 { colors.paper }
+    static var ink: UInt32 { colors.ink }
 
-    private static let plain = SableFormat(start: 0, end: 0, color: ink, background: SABLE_NO_COLOR, size: bodySize,
-                                           bold: 0, italic: 0, strike: 0, underline: 0, mono: 0)
+    /// The theme's colors, blended with its paper the way the Mac editor's see-through ones look.
+    private struct Colors {
+        let paper, ink, marker, muted, shade, link: UInt32
+        /// Each of those as it looks outside the paragraph being written.
+        let faded: [UInt32: UInt32]
+
+        init(_ theme: ThemeSpec) {
+            let levels = ThemePalette.dimLevels(dark: theme.dark, increasedContrast: false)
+            func blend(_ alpha: Double) -> RGB { theme.inkColor.over(theme.paperColor, alpha: alpha) }
+            let linkColor = RGB(hex: theme.dark ? "7FB2F0" : "1F5FA8")!
+            paper = Editor.color(theme.paperColor)
+            ink = Editor.color(theme.inkColor)
+            marker = Editor.color(blend(levels.marker))
+            muted = Editor.color(blend(levels.muted))
+            shade = Editor.color(blend(0.1))
+            link = Editor.color(linkColor)
+            faded = Dictionary([theme.inkColor, blend(levels.marker), blend(levels.muted), linkColor].map {
+                (Editor.color($0), Editor.color($0.over(theme.paperColor, alpha: levels.focusEven)))
+            }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+
+    private static var plain: SableFormat {
+        SableFormat(start: 0, end: 0, color: colors.ink, background: SABLE_NO_COLOR, size: bodySize,
+                    bold: 0, italic: 0, strike: 0, underline: 0, mono: 0)
+    }
 
     /// Where some lines were before an edit, and the characters that could be ones the edit put in.
     private struct Edit { var old: NSRange, inserted: NSRange }
@@ -134,7 +207,8 @@ final class Editor {
     /// Works out each character's look first, in the order the Mac editor layers its attributes, then sends the window
     /// one run at a time.
     private func paint(_ range: NSRange, spans: [MarkdownSpan], after edit: Edit? = nil) {
-        var looks = [SableFormat](repeating: Self.plain, count: range.length)
+        let plain = Self.plain, colors = Self.colors
+        var looks = [SableFormat](repeating: plain, count: range.length)
         func change(_ part: NSRange, _ body: (inout SableFormat) -> Void) {
             let part = NSIntersectionRange(part, range)
             for index in (part.location - range.location)..<(NSMaxRange(part) - range.location) where part.length > 0 { body(&looks[index]) }
@@ -147,21 +221,27 @@ final class Editor {
             case .bold: change(span.content) { $0.bold = 1 }
             case .italic: change(span.content) { $0.italic = 1 }
             case .boldItalic: change(span.content) { $0.bold = 1; $0.italic = 1 }
-            case .code: change(span.range) { $0.mono = 1; $0.size = Self.bodySize * 0.87; $0.background = Self.shade }
-            case .link: change(span.content) { $0.color = Self.link; $0.underline = 1 }
-            case .quote: change(span.range) { $0.color = Self.muted }
+            case .code: change(span.range) { $0.mono = 1; $0.size = Self.bodySize * 0.87; $0.background = colors.shade }
+            case .link: change(span.content) { $0.color = colors.link; $0.underline = 1 }
+            case .quote: change(span.range) { $0.color = colors.muted }
             case .strike: change(span.content) { $0.strike = 1 }
-            case .rule: change(span.range) { $0.color = Self.marker }
-            case .comment, .image: change(span.range) { $0.color = Self.muted; $0.italic = 1 }
+            case .rule: change(span.range) { $0.color = colors.marker }
+            case .comment, .image: change(span.range) { $0.color = colors.muted; $0.italic = 1 }
             case let .task(done):
-                change(span.content) { $0.color = Self.link; $0.mono = 1 }
-                if done { change(NSRange(location: NSMaxRange(span.content), length: NSMaxRange(span.range) - NSMaxRange(span.content))) { $0.color = Self.muted } }
+                change(span.content) { $0.color = colors.link; $0.mono = 1 }
+                if done { change(NSRange(location: NSMaxRange(span.content), length: NSMaxRange(span.range) - NSMaxRange(span.content))) { $0.color = colors.muted } }
             case .table: change(span.range) { $0.mono = 1; $0.size = Self.bodySize * 0.86 }
-            case .footnote: change(span.range) { $0.color = Self.link; $0.size = Self.bodySize * 0.8 }
+            case .footnote: change(span.range) { $0.color = colors.link; $0.size = Self.bodySize * 0.8 }
             case .heading, .list: break
             }
         }
-        for span in spans { for marker in span.markers { change(marker) { $0.color = Self.marker } } }
+        for span in spans { for marker in span.markers { change(marker) { $0.color = colors.marker } } }
+
+        if focusing {
+            for index in looks.indices where !NSLocationInRange(range.location + index, focus) {
+                looks[index].color = colors.faded[looks[index].color] ?? looks[index].color
+            }
+        }
 
         // What each character already looks like, where that's known: everything but the new characters, when these lines
         // were the last ones painted. Repainting only the differences keeps the line from being laid out again.
@@ -186,12 +266,12 @@ final class Editor {
         }
         if known == nil {
             // The plain look first, so a passage with little markup takes only a few more calls.
-            var base = Self.plain
+            var base = plain
             base.start = Int32(range.location)
             base.end = Int32(NSMaxRange(range))
             sable_format(&base)
         }
-        func needsPaint(_ index: Int) -> Bool { known == nil ? !Self.same(looks[index], Self.plain) : !isCurrent(index) }
+        func needsPaint(_ index: Int) -> Bool { known == nil ? !Self.same(looks[index], plain) : !isCurrent(index) }
         var index = 0
         while index < looks.count {
             guard needsPaint(index) else { index += 1; continue }
@@ -266,5 +346,43 @@ final class Editor {
     private func replace(_ start: Int, _ end: Int, with new: [UInt16], select location: Int, _ length: Int) {
         (new + [0]).withUnsafeBufferPointer { sable_replace(Int32(start), Int32(end), $0.baseAddress!, Int32(new.count)) }
         sable_select(Int32(location), Int32(location + length))
+    }
+
+    // MARK: Markdown commands
+
+    /// Makes one of QuillCore's edits, as its own undo step.
+    func apply(_ edit: (String, NSRange) -> TextEdit?) {
+        var start: Int32 = 0, end: Int32 = 0
+        sable_get_selection(&start, &end)
+        guard start >= 0, start <= end, Int(end) <= units.count,
+              let edit = edit(previous as String, NSRange(location: Int(start), length: Int(end - start))) else { return }
+        sable_end_undo_step()
+        replace(edit.range.location, NSMaxRange(edit.range), with: Array(edit.replacement.replacingOccurrences(of: "\n", with: "\r").utf16),
+                select: edit.selection.location, edit.selection.length)
+        sable_end_undo_step()
+    }
+
+    // MARK: Find
+
+    /// Where `query` appears, whatever its capitals.
+    func matches(of query: String) -> [NSRange] {
+        let wanted = query.utf16.map(Self.folded)
+        guard let first = wanted.first, wanted.count <= units.count else { return [] }
+        let text = units.map(Self.folded)
+        var found: [NSRange] = [], index = 0
+        while index <= text.count - wanted.count {
+            if text[index] == first, text[index..<(index + wanted.count)].elementsEqual(wanted) {
+                found.append(NSRange(location: index, length: wanted.count))
+                index += wanted.count
+            } else { index += 1 }
+        }
+        return found
+    }
+
+    private static func folded(_ unit: UInt16) -> UInt16 {
+        if unit < 128 { return unit >= 65 && unit <= 90 ? unit + 32 : unit }
+        guard let scalar = Unicode.Scalar(unit) else { return unit }
+        let lower = scalar.properties.lowercaseMapping.utf16
+        return lower.count == 1 ? lower.first! : unit
     }
 }

@@ -39,32 +39,32 @@ jobs:
         run: swift build --target QuillCore
       - name: Run QuillCore tests
         run: swift test
-      - name: Build the editor test
+      - name: Build Sable Lightweight
         run: swift build -c release --product SableWin
       # Everything the program needs goes in one folder, so it runs on a PC with nothing else installed.
-      - name: Package the editor test
+      - name: Package Sable Lightweight
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $bin = (swift build -c release --show-bin-path).Trim()
-          $out = 'build/Sable editor test'
+          $out = 'build/Sable Lightweight'
           New-Item -ItemType Directory -Force $out | Out-Null
-          Copy-Item "$bin/SableWin.exe" "$out/Sable editor test.exe"
+          Copy-Item "$bin/SableWin.exe" "$out/Sable Lightweight.exe"
           $runtime = Split-Path (Get-Command swiftCore.dll).Source
           Copy-Item "$runtime/*.dll" $out
           $vc = Get-ChildItem 'C:/Program Files*/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT' -Directory | Sort-Object FullName | Select-Object -Last 1
           Copy-Item "$vc/*.dll" $out
           Get-ChildItem $out | Format-Table Name, Length
-      - name: Check the packaged editor without Swift on the PATH
+      - name: Check the packaged app without Swift on the PATH
         shell: pwsh
         run: |
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-          $exe = (Resolve-Path 'build/Sable editor test/Sable editor test.exe').Path
+          $exe = (Resolve-Path 'build/Sable Lightweight/Sable Lightweight.exe').Path
           $report = Join-Path $env:RUNNER_TEMP 'report.txt'
           $test = Start-Process $exe -ArgumentList '--self-test', "`"$report`"" -PassThru
           if (-not $test.WaitForExit(300000)) { $test.Kill(); Write-Output 'Timed out' }
           if (Test-Path $report) { Get-Content $report }
-          $app = Start-Process $exe -PassThru
+          $app = Start-Process $exe -ArgumentList '--sample' -PassThru
           Start-Sleep 5
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -82,8 +82,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: sable-editor-test
-          path: build/Sable editor test/
+          name: sable-lightweight-windows
+          path: build/Sable Lightweight/
       # Logic that lives in the Mac app target but imports only Foundation. Informational for now: a failure here is a
       # finding for the spike (it lists what would need a Windows replacement), not a broken build.
       - name: Build the app's platform-neutral logic
