@@ -2,8 +2,9 @@
 
 _Written by Claude Code._
 
-Sable is a Mac app. This is a spike to learn whether a Windows edition could share code with it, as a second app in
-this repo the way Sable Lightweight does, rather than as a fork.
+Sable is a Mac app. This began as a spike to learn whether a Windows edition could share code with it, as a second app
+in this repo rather than as a fork. It can, and `Windows/` is now an early Sable Lightweight for Windows. Nothing here has
+been released.
 
 ## What it checks
 
@@ -15,19 +16,24 @@ official Swift for Windows toolchain. It is separate from "Build and check", so 
    exists only when `SABLE_WINDOWS_LOGIC` is set. This step is informational: the job stays green when it fails, and
    the job summary names the files with errors. `ScrivenerImport` is left out because it depends on `ScrivenerReader`,
    which reads RTF with AppKit.
-3. Builds the editor test (below), runs its self-test, and uploads it as the `sable-editor-test` artifact.
+3. Builds Sable Lightweight (below), runs its self-test, and uploads it as the `sable-lightweight-windows` artifact.
 
-## The editor test
+## Sable Lightweight for Windows
 
-`Windows/` holds one bare window for judging how typing feels: open, live Markdown styling, Return in lists, and save.
-It isn't a Sable release and has no projects, themes, or story tools.
+One window for one Markdown file at a time: New, Open, recent files, Save, live styling, the Format commands, Find,
+paragraph focus, full screen, the themes that are only paper and ink, and a choice of font and text size. It has no
+projects or story tools. An installer, an app icon, and updates are still to come.
 
-- `CSableWin` is the Win32 side, in C: a RichEdit control, the menu, dialogs, and safe file replacement. It knows
-  nothing about Markdown. It needs no dependency beyond Windows itself.
+- `CSableWin` is the Win32 side, in C: a RichEdit control, the menus, the find bar, dialogs, and safe file replacement.
+  It knows nothing about Markdown. It needs no dependency beyond Windows itself.
+- `Commands.swift` lists every menu item and shortcut. `Settings.swift` keeps the look, the window's place, and the
+  last eight files in `%APPDATA%\Sable Lightweight\settings.json`.
+- When another program changes the open file, coming back to the window shows the new version, unless there is unsaved
+  writing; then saving asks first.
 - Ctrl+B and Ctrl+I add or remove bold and italic by the Mac editor's rules. Zoom runs from 65% to 200%, with
   Ctrl+scroll, Ctrl+plus, Ctrl+minus, and Ctrl+0 to reset, and the text column scales with it so lines keep their length.
 - `SableWin` is the Swift side. QuillCore finds the spans and decides how much to restyle, as on the Mac.
-- `Sable editor test.exe --self-test report.txt` drives the real window with keyboard messages and checks styling,
+- `"Sable Lightweight.exe" --self-test report.txt` drives the real window with keyboard messages and checks styling,
   undo, lists, saving byte for byte, and speed. CI runs it from the packaged folder without Swift on the PATH.
 
 Saving writes a new file beside the old one and swaps it in. A file the editor can't write back exactly (mixed line
@@ -40,20 +46,23 @@ Scrolling leaves half a window of room under the last line, like the Mac app's d
 the room is spacing after the last paragraph, set in `host.c` and never saved. While typing it shrinks to what already
 shows below the line (at least 84 points), because RichEdit would otherwise scroll the page to fit all of it.
 
-On GitHub's runner a keystroke in the middle of a 100,000-word file took 5 to 7 ms depending on the run, painting included. Only characters
+On GitHub's runner a keystroke in the middle of a 100,000-word file took about 5 to 7 ms depending on the run, painting included. Only characters
 whose look changed are repainted. `Editor` hands
 QuillCore a copy of just the lines being restyled, because Foundation on Windows is expected to convert the whole text
 for each regular-expression search. The cost of passing the whole manuscript, as the Mac editor does, hasn't been measured.
 
 ## How the package changes on Windows
 
-`Package.swift` has a Windows branch that declares only QuillCore and its tests (plus `QuillLogic` when asked), and the
-editor test. The Mac app and Sparkle aren't part of it. The Mac branch is unchanged.
+`Package.swift` has a Windows branch that declares only QuillCore and its tests (plus `QuillLogic` when asked), and Sable
+Lightweight for Windows. The Mac app and Sparkle aren't part of it. The Mac branch is unchanged.
 
 Sentence structure coloring uses Apple's NaturalLanguage framework, which Windows doesn't have. On Windows it tags no
 words for now.
 
 ## Known gaps
+
+- The menu bar stays light on a dark theme. Windows has no setting for it, so it has to be drawn by hand.
+- Themes with drifting motes or haze (Arcane, Starfall, Cosmic) are left out.
 
 - Inline Markdown in the reading view and export (`MarkdownDocument.runs`) uses `AttributedString(markdown:)`,
   Apple's own parser, which Foundation on Windows doesn't have. On Windows those runs stay plain text for now; a
@@ -64,5 +73,5 @@ words for now.
   sidebar. They need a file of their own. Two closures also need an explicit `self`.
 - `BugReport` reads the Mac model with `sysctlbyname`.
 - The other 13 logic files report no compile errors, but nothing has run them on Windows yet.
-- The editor, every view, the ambient themes, PDF export and updates are Mac only. Windows would use WinUI for the
-  interface and WinSparkle for updates.
+- The writing desk, every other view, PDF export and updates are Mac only. Updates on Windows would need something like
+  WinSparkle.
