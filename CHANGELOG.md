@@ -2,7 +2,9 @@
 
 All notable changes to Sable Markdown Writer are documented here. The app was originally called New Quill; it was rebranded to Sable Markdown Writer in 0.7.0. Entries are written by Claude Code.
 
-## Unreleased
+## 1.1.0
+
+A quieter desk for Fiction Projects, a way to look up your world without leaving the page, and fixes for a freeze and for words that could be lost.
 
 - **Fiction Projects: the desk is the manuscript.** Inside a project the desk opens on **Manuscript**, redrawn as a plain chapter list: number, title, and words, under one line with the project's name and total. The goal's progress box and the per-chapter length bars are gone; the total reads "827 of 4,000 words" and opens the goal. A title is the chapter's own `# Heading` when it has one, without a "Chapter 2:" that only repeats the number (`ManuscriptStats.label`). The open chapter's headings sit beneath it and jump on a click, so projects no longer have an Outline tab; a file that's open but isn't a chapter gets a line of its own with its headings. Chapter search is behind a magnifying glass, a ⋯ menu holds the goal and Reveal in Finder, and an arrow above the project's name leads out of the project. The tab is remembered apart from ordinary folders' (`projectDeskTab` in user defaults), so nothing changes outside projects. **Files** stays as the second tab.
 - **Fixed: chapters in folders inside Manuscript were left out.** The Manuscript tab, the word total, and the manuscript export read only files at the top of Manuscript. They now read folders inside it too (hidden folders and packages aside), list those chapters under their folder's name, and keep each folder together. A folder moves with everything in it. Until you arrange them, folders come after the loose chapters. `chapterOrder` in `.sable-project.json` names nested chapters by path ("Act One/Chapter 2.md"); a project without folders saves exactly what it did before, and no file is ever moved. Renaming a folder keeps its chapters' places. Any Markdown file in such a folder now counts and is exported, so cut scenes kept inside Manuscript will appear.
