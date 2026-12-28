@@ -2,7 +2,9 @@
 
 All notable changes to Sable Markdown Writer are documented here. The app was originally called New Quill; it was rebranded to Sable Markdown Writer in 0.7.0. Entries are written by Claude Code.
 
-## Unreleased
+## 1.2.0
+
+A fireside theme, a page ruled like a notebook, and a page that stays where you left it when its look changes.
 
 - **New writing theme: Fireplace.** Paper `2E1F16`, ink `F1E3D0`, bottom bar `1A110B`, edge shade `110906`. New `HearthGlow` draws a still glow (`C2621F`, 22% at its brightest) along the bottom of the page, over the edge shading, and 14 small amber motes rise at about a third of Arcane's pace. `ThemeSpec` gained `glow` and `glowOpacity`; `ThemePalette.pageColors` now also counts every page color under the glow, so `check-contrast.swift` measures text against it. One switch, `themeParticles-fireplace`, labeled "Firelight and embers", turns both off; Reduce Motion stops the embers, and Increase Contrast and Reduce Transparency remove both.
 - **Notebook lines.** **Ruled notebook lines** in Writing Style and **View → Notebook Lines** (`notebookMode` in user defaults, off by default) rule the page and draw a margin line on any theme. New `NotebookPage` (QuillCore) works out the measurements from the font, size, and line spacing. The text view sets every line to that height and baseline through `NSLayoutManagerDelegate`, so headings, code, and fallback fonts stay on the grid, and a heading too tall for one ruled line takes up two. `NotebookRulesView` sits under the text in the clip view, covers three windows' height, and moves only when the page scrolls past that. Nothing is written to the file, and exports, Reading Mode, and the reference pane are unchanged. New `check-notebook.swift`; `check-editor.swift` checks each line against the grid, and the styling fuzz check runs with notebook mode on.
