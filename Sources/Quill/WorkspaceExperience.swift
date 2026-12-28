@@ -19,6 +19,17 @@ struct WritingTheme: Identifiable {
     /// Clouds of nebula haze drawn behind the page, and how opaque each is at its center.
     var haze: [Color]? { spec.haze.map { $0.compactMap { NSColor(quillHex: $0) }.map(Color.init(nsColor:)) } }
     var hazeOpacity: Double { spec.hazeOpacity }
+    /// A still glow along the bottom of the page, and how opaque it is at its brightest.
+    var glow: Color? { spec.glow.flatMap { NSColor(quillHex: $0) }.map(Color.init(nsColor:)) }
+    var glowOpacity: Double { spec.glowOpacity }
+    /// What the theme's own effects are called next to the switch that turns them off.
+    var effectsLabel: String {
+        switch id {
+        case "cosmic": return "Nebula and drifting lights"
+        case "fireplace": return "Firelight and embers"
+        default: return "Faint drifting particles"
+        }
+    }
     var particleBokeh: Bool { spec.particleBokeh }
     /// A theme that drifts faint motes of light behind the text, for a quiet fantasy feel.
     var particles: Bool { spec.particles }
@@ -164,6 +175,19 @@ struct NebulaHaze: View {
                                                    center: center, startRadius: 0, endRadius: radius))
             }
         }
+    }
+}
+
+/// Low firelight along the bottom of the page, for Fireplace. It never flickers: a fire you notice is one you're watching
+/// instead of writing. It peaks at `opacity`, which `scripts/check-contrast.swift` measures text against.
+struct HearthGlow: View {
+    let color: Color
+    let opacity: Double
+    var body: some View {
+        EllipticalGradient(stops: [.init(color: color.opacity(opacity), location: 0), .init(color: color.opacity(opacity * 0.45), location: 0.45),
+                                   .init(color: color.opacity(0), location: 1)],
+                           center: UnitPoint(x: 0.5, y: 1), startRadiusFraction: 0, endRadiusFraction: 0.55)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -972,6 +996,7 @@ struct WritingCommands: Commands {
     @AppStorage("nameHighlights") private var nameHighlights = true
     @AppStorage("spellCheckEnabled") private var spellCheckEnabled = true
     @AppStorage("reviewProse") private var reviewProse = true
+    @AppStorage("notebookMode") private var notebook = false
     @Environment(\.openWindow) private var openWindow
     private let openSampleProject: () -> Void
     /// The lightweight editor has no desk, Fiction Projects, or story tools, so their menu items stay out.
@@ -1019,6 +1044,7 @@ struct WritingCommands: Commands {
             Divider()
             Button("Reading Mode") { actions?.reading() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Paragraph Focus") { actions?.focus() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(actions == nil)
+            Toggle("Notebook Lines", isOn: $notebook)
             Button("Writing Style…") { actions?.style() }.keyboardShortcut(",", modifiers: [.command, .option]).disabled(actions == nil)
             Button("Sentence Structure…") { actions?.sentences() }.keyboardShortcut("j", modifiers: [.command, .option]).disabled(actions == nil)
             if !light { Toggle("Highlight Names & Places", isOn: $nameHighlights) }

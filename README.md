@@ -40,7 +40,7 @@ A **Fiction Project** is an ordinary folder of Markdown files, with character, l
 
 <p align="center"><img src="docs/images/themes.webp" alt="One chapter shown across three of Sable's themes: Midnight, Paper, and Arcane." width="100%"></p>
 
-Choose from various themes, five type styles or any font on your Mac, and your own size, page width, and line spacing. None of it is ever written into your text.
+Choose from various themes, six type styles or any font on your Mac, and your own size, page width, and line spacing. None of it is ever written into your text.
 
 ## Also in Sable
 

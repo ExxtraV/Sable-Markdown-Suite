@@ -53,6 +53,10 @@ public struct ThemeSpec: Identifiable, Equatable, Sendable {
     public var haze: [String]? = nil
     /// How opaque one cloud of haze is at its center. Two clouds can overlap, and the contrast check measures that too.
     public var hazeOpacity: Double = 0
+    /// A still glow along the bottom of the page, as hex, like firelight on the floor. Nil for none.
+    public var glow: String? = nil
+    /// How opaque the glow is where it is brightest. It lies over the edge shading, and the contrast check measures both.
+    public var glowOpacity: Double = 0
     /// A theme that drifts faint motes of light behind the text, for a quiet fantasy feel.
     public var particles: Bool = false
     /// How the motes move, as a multiple of Arcane's upward pace: 1 rises like Arcane's, a negative number falls.
@@ -68,6 +72,7 @@ public struct ThemeSpec: Identifiable, Equatable, Sendable {
     public var paperColor: RGB { RGB(hex: paper)! }
     public var inkColor: RGB { RGB(hex: ink)! }
     public var edgeColor: RGB? { edge.flatMap { RGB(hex: $0) } }
+    public var glowColor: RGB? { glow.flatMap { RGB(hex: $0) } }
     public var particleRGBs: [RGB]? { particleColors?.compactMap { RGB(hex: $0) } }
     public var hazeRGBs: [RGB]? { haze?.compactMap { RGB(hex: $0) } }
 }
@@ -89,6 +94,10 @@ public enum ThemePalette {
                   haze: ["3048A8", "6B3A8A", "5533A8"], hazeOpacity: 0.15,
                   particles: true, particleDrift: 0.2, particleCount: 18,
                   particleColors: ["7FE0D6", "FFA36B", "D8A7C6", "AFC6FF", "C9B5FF"], particleBokeh: true),
+        // A brown room lit by a low fire: the glow stays at the foot of the page, and a few small embers rise slowly.
+        ThemeSpec(id: "fireplace", name: "Fireplace", paper: "2E1F16", ink: "F1E3D0", dark: true, chrome: "1A110B", edge: "110906",
+                  glow: "C2621F", glowOpacity: 0.22,
+                  particles: true, particleDrift: 0.35, particleCount: 14, particleColors: ["FF9A4A", "FFC27A", "E8743A"]),
         ThemeSpec(id: "parchment", name: "Parchment", paper: "F3EBDD", ink: "40382E", dark: false),
         ThemeSpec(id: "paper", name: "Paper", paper: "FAFAF8", ink: "30302E", dark: false),
         ThemeSpec(id: "mist", name: "Mist", paper: "E8EDF3", ink: "27303A", dark: false)
@@ -107,14 +116,19 @@ public enum ThemePalette {
     }
 
     /// The colors the page can be under the text: its paper, the paper under one cloud of haze or two overlapping, and every
-    /// blend of those toward the edge color the shading can reach. A theme without an edge color or haze is only its paper.
+    /// blend of those toward the edge color the shading can reach, each of them also under the glow at its brightest. A theme
+    /// without an edge color, haze, or glow is only its paper.
     public static func pageColors(of theme: ThemeSpec, edgeStrength: Double, shaded: Bool = true) -> [RGB] {
         let clouds = theme.hazeRGBs ?? []
         let underOne = clouds.map { $0.over(theme.paperColor, alpha: theme.hazeOpacity) }
         let bases = [theme.paperColor] + underOne + underOne.flatMap { base in clouds.map { $0.over(base, alpha: theme.hazeOpacity) } }
-        guard shaded, let edge = theme.edgeColor else { return bases }
-        let (vertical, horizontal) = edgeOpacity(strength: edgeStrength)
-        return bases.flatMap { edgeBlends(of: $0, toward: edge, vertical: vertical, horizontal: horizontal) }
+        var pages = bases
+        if shaded, let edge = theme.edgeColor {
+            let (vertical, horizontal) = edgeOpacity(strength: edgeStrength)
+            pages = bases.flatMap { edgeBlends(of: $0, toward: edge, vertical: vertical, horizontal: horizontal) }
+        }
+        guard let glow = theme.glowColor else { return pages }
+        return pages + pages.map { glow.over($0, alpha: theme.glowOpacity) }
     }
 
     private static func edgeBlends(of paper: RGB, toward edge: RGB, vertical: Double, horizontal: Double) -> [RGB] {
@@ -127,6 +141,14 @@ public enum ThemePalette {
         }
         return colors
     }
+
+    // MARK: Notebook mode
+
+    /// How much of the ink shows in a notebook's rules, and the red of its margin line. They are decoration, so they stay
+    /// well under the words.
+    public static let notebookRuleOpacity = 0.16
+    public static let notebookMarginOpacity = 0.5
+    public static func notebookMargin(dark: Bool) -> RGB { dark ? RGB(0.80, 0.33, 0.29) : RGB(0.78, 0.27, 0.25) }
 
     // MARK: Dimmed text
 
