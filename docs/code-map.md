@@ -31,6 +31,7 @@ A map of Sable's source for anyone changing it. [CONTRIBUTING.md](../CONTRIBUTIN
 - `Sources/QuillCore/ListNumbering.swift`: numbered lists counting themselves again after an item is added, removed, pasted, or moved. `scripts/check-list-numbering.swift` checks it.
 - `Sources/Quill/WorldSidebar.swift`: writing desk with file browser and outline.
 - `Sources/Quill/NativeEditor.swift`: visual overlays, text behavior, context menu, and shortcuts.
+- `Sources/QuillCore/NotebookPage.swift`, `Sources/Quill/NotebookRules.swift`: notebook mode, its measurements and the ruled lines under the text. `scripts/check-notebook.swift` checks the measurements, and `scripts/check-editor.swift` checks that text rests on the rules.
 - `Sources/Quill/EditorStyling.swift`: Markdown styling, name highlights, sentence colors, and prose suggestions in the editor, restyling only the lines you edit.
 - `Sources/QuillCore/IncrementalStyling.swift`: how much of the text an edit needs restyled.
 - `Sources/Quill/QuillApp.swift`: document handling, settings, and interface.

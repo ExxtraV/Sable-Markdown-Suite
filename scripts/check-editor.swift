@@ -484,7 +484,75 @@ import QuillCore
         precondition(FocusParagraph.range(in: "One\n\n", caret: 5) == NSRange(location: 5, length: 0))
         precondition(FocusParagraph.range(in: "", caret: 0) == NSRange(location: 0, length: 0))
         checkWheelZoom()
+        checkNotebook()
         print("Passed: focus tracking/clearing, font switching, soft-line paragraphs, pinch zoom; native fonts, source preservation, centered margins, bold insertion/exit/toggle, italic newline exit, Unicode selections, Command-wheel zoom, a switched-to file followed through renames and moves.")
+    }
+
+    /// Notebook mode rests every line on a rule, whatever is on it, and leaves the text and the plain page as they were.
+    @MainActor static func checkNotebook() {
+        let text = "# A long chapter heading\n\nPlain words, **bold** ones, *leaning* ones, and `code`.\n\n" + String(repeating: "Enough words to wrap across several lines of the page. ", count: 12) + "\n\n## Another 🕯 heading\n\n- a list\n"
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        let room = RoomClipView()
+        scroll.contentView = room
+        let page = WritingTextView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        page.isRichText = false
+        page.isVerticallyResizable = true
+        page.textContainer?.widthTracksTextView = true
+        scroll.documentView = page
+        page.string = text
+        page.updatePageMargins()
+        page.decorate()
+        let layout = page.layoutManager!, container = page.textContainer!
+        func lines() -> [(rect: NSRect, baseline: CGFloat)] {
+            layout.ensureLayout(for: container)
+            var found: [(NSRect, CGFloat)] = []
+            layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) { rect, _, _, glyphs, _ in
+                found.append((rect, layout.location(forGlyphAt: glyphs.location).y))
+            }
+            return found
+        }
+        let plain = lines().map(\.rect), documentRect = room.documentRect
+        page.updateNotebookRules()
+        precondition(page.notebookRules == nil, "A plain page has no rules")
+
+        for (family, size) in [("Charter", 19.0), ("Bradley Hand", 19), ("Menlo", 27.3)] {
+            page.notebook = true
+            page.bodyFontFamily = family
+            page.bodySize = size
+            page.decorate()
+            page.updateNotebookRules()
+            let ruled = page.notebookPage!
+            for (index, line) in lines().enumerated() {
+                precondition(line.rect.height == CGFloat(ruled.pitch) && line.rect.minY == CGFloat(Double(index) * ruled.pitch), "Line \(index) in \(family) sits on the grid: \(line.rect), pitch \(ruled.pitch)")
+                precondition(abs(line.baseline - CGFloat(ruled.baseline)) < 0.01, "Line \(index) in \(family) rests on its rule: \(line.baseline), not \(ruled.baseline)")
+            }
+            let last = layout.extraLineFragmentRect
+            precondition(abs(last.height - CGFloat(ruled.pitch)) < 0.01, "The empty last line is as tall as the rest: \(last), pitch \(ruled.pitch)")
+        }
+        let leaning = (text as NSString).range(of: "leaning").location
+        page.bodyFontFamily = "Bradley Hand"
+        page.decorate()
+        let handwritten = page.textStorage!.attributes(at: leaning, effectiveRange: nil)
+        precondition((handwritten[.font] as! NSFont).fontDescriptor.symbolicTraits.contains(.italic) || handwritten[.obliqueness] != nil, "Italics show in a font without an italic")
+
+        let rules = page.notebookRules!
+        precondition(rules.superview === room && room.subviews.firstIndex(of: rules)! < room.subviews.firstIndex(of: page)!, "The rules are under the text")
+        precondition(rules.hitTest(NSPoint(x: 50, y: 50)) == nil, "Clicks go through to the page")
+        for y in [0.0, 40, 700, 0] {
+            room.setBoundsOrigin(NSPoint(x: 0, y: y))
+            page.updateNotebookRules()
+            precondition(rules.frame.minY <= room.bounds.minY && rules.frame.maxY >= room.bounds.maxY, "The visible page is ruled wherever it is scrolled")
+        }
+        precondition(page.string == text, "The text is untouched")
+
+        page.notebook = false
+        page.bodyFontFamily = "Charter"
+        page.bodySize = 19
+        page.decorate()
+        page.updateNotebookRules()
+        precondition(lines().map(\.rect) == plain && page.notebookRules == nil && rules.superview == nil, "Turned off, the page is as it was")
+        page.sizeToFit()
+        precondition(room.documentRect.width == documentRect.width, "The rules never change how far the page scrolls")
     }
 
     /// A SwiftUI document registers an undo step whenever its text is set. Typing is already on the text view's undo stack,

@@ -11,9 +11,11 @@ final class EditorStyleState {
     /// The storage settings the text was last styled with; any change restyles everything.
     struct Key: Equatable {
         var size: Double, family: String, spacing: Double, syntaxClasses: Int, colorVersion: Int, theme: String
-        var names: String, dimMarkers: Bool, highContrast: Bool
+        var names: String, dimMarkers: Bool, highContrast: Bool, notebook: Bool
     }
     var key: Key?
+    /// The ruled page the text was last laid out on, or nil for a plain page.
+    var notebookPage: NotebookPage?
     /// The prose-review words last applied, or nil when review was off.
     var reviewKey: String??
     /// The text as last styled, and where it has changed since.
@@ -80,13 +82,18 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
     /// contrast level the system is set to.
     var dimLevels: ThemePalette.DimLevels { ThemePalette.dimLevels(dark: WritingTheme.named(themeName).dark, increasedContrast: highContrast) }
 
+    /// How far letters lean when a font has no italic of its own.
+    static let slant = 0.2
+
     /// True when the attributes on screen match the text: nothing has been typed since the last pass.
     var isStyleCurrent: Bool { style.previous != nil && style.edits.isClean && textStorage?.delegate === self }
 
     private var styleKey: EditorStyleState.Key {
         EditorStyleState.Key(size: bodySize, family: bodyFontFamily, spacing: lineSpacingRatio, syntaxClasses: syntaxClasses,
-                             colorVersion: colorVersion, theme: themeName, names: nameKey, dimMarkers: dimMarkers, highContrast: highContrast)
+                             colorVersion: colorVersion, theme: themeName, names: nameKey, dimMarkers: dimMarkers, highContrast: highContrast, notebook: notebook)
     }
+    /// The writing font at its size on the page.
+    var bodyFont: NSFont { NSFontManager.shared.font(withFamily: bodyFontFamily, traits: [], weight: 5, size: bodySize) ?? .systemFont(ofSize: bodySize) }
     private var reviewKey: String? { reviewEnabled ? reviewWords : nil }
 
     /// Brings the text's styling up to date: nothing if nothing changed, the lines around the edits after typing, and
@@ -101,6 +108,10 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
         let textChanged = style.previous == nil || !style.edits.isClean
         let restyle = style.key != key, rereview = style.reviewKey != .some(review)
         guard textChanged || restyle || rereview else { return }
+        if restyle {
+            style.notebookPage = notebookPage
+            layoutManager?.delegate = style.notebookPage == nil ? nil : self
+        }
         styling = true
         defer { styling = false }
 
@@ -161,10 +172,15 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
         if syntaxClasses != 0, tags == nil {
             tags = SentenceStructure.words(in: string, enabled: SentenceStructure.allClasses, range: range, spans: spans)
         }
-        let base = NSFontManager.shared.font(withFamily: bodyFontFamily, traits: [], weight: 5, size: bodySize) ?? .systemFont(ofSize: bodySize)
+        let base = bodyFont
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = bodySize * lineSpacingRatio
         paragraph.paragraphSpacing = bodySize * 0.25
+        if let page = style.notebookPage {
+            // The empty line after a final Return isn't laid out through the layout manager's delegate, so its height comes from here.
+            (paragraph.lineSpacing, paragraph.paragraphSpacing) = (0, 0)
+            (paragraph.minimumLineHeight, paragraph.maximumLineHeight) = (CGFloat(page.pitch), CGFloat(page.pitch))
+        }
         // Dimmed text is the theme's ink at a set strength, so it can be held to a contrast ratio (see ThemePalette).
         let theme = WritingTheme.named(themeName), levels = dimLevels
         let markerColor = theme.foreground.withAlphaComponent(levels.marker), muted = theme.foreground.withAlphaComponent(levels.muted)
@@ -174,7 +190,8 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
         // Heading sizes precede inline traits so bold/italic can compose with headings.
         for span in spans {
             if case let .heading(level) = span.kind {
-                let size = bodySize + Double(max(0, 4 - level)) * 3
+                let wanted = bodySize + Double(max(0, 4 - level)) * 3
+                let size = style.notebookPage?.headingSize(wanted) ?? wanted
                 let font = NSFontManager.shared.font(withFamily: bodyFontFamily, traits: .boldFontMask, weight: 9, size: size) ?? .systemFont(ofSize: size, weight: .semibold)
                 storage.addAttribute(.font, value: font, range: span.range)
             }
@@ -190,7 +207,14 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
                     if case .boldItalic = span.kind { traits = [.boldFontMask, .italicFontMask] }
                     runs.append((range, NSFontManager.shared.convert(value as? NSFont ?? base, toHaveTrait: traits)))
                 }
-                for (range, font) in runs { storage.addAttribute(.font, value: font, range: range) }
+                var slants = false
+                if case .italic = span.kind { slants = true }
+                if case .boldItalic = span.kind { slants = true }
+                for (range, font) in runs {
+                    storage.addAttribute(.font, value: font, range: range)
+                    // Handwriting fonts rarely have an italic, so their letters are leaned instead.
+                    if slants, !font.fontDescriptor.symbolicTraits.contains(.italic) { storage.addAttribute(.obliqueness, value: Self.slant, range: range) }
+                }
             case .code:
                 storage.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: bodySize * 0.87, weight: .regular), .backgroundColor: NSColor.quaternaryLabelColor], range: span.range)
             case .link:

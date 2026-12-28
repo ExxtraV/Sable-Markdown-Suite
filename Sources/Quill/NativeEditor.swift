@@ -32,6 +32,8 @@ struct NativeEditor: NSViewRepresentable {
     var commands: EditorCommands
     var fontFamily: String = "Charter"
     var lineSpacing: Double = 0.28
+    /// Ruled lines and a margin line, with every line of text resting on a rule.
+    var notebook: Bool = false
     var focusParagraph: Bool = false
     var focusGradient: Bool = true
     var readOnly: Bool = false
@@ -117,6 +119,7 @@ struct NativeEditor: NSViewRepresentable {
         editor.colorVersion = colorVersion
         editor.bodyFontFamily = fontFamily
         editor.lineSpacingRatio = lineSpacing
+        editor.notebook = notebook
         editor.focusParagraph = focusParagraph && !readOnly
         editor.focusGradient = focusGradient
         editor.bodySize = fontSize * zoom
@@ -137,7 +140,8 @@ struct NativeEditor: NSViewRepresentable {
         editor.appearance = darker ? NSAppearance(named: .darkAqua) : nil
         let paper = WritingTheme.named(editor.themeName).background
         editor.backgroundColor = transparentBackground ? .clear : paper
-        editor.drawsBackground = !transparentBackground
+        // The notebook's rules are under the text view, so the paper has to come from the clip view behind them.
+        editor.drawsBackground = !transparentBackground && !notebook
         scroll.drawsBackground = !transparentBackground
         scroll.contentView.drawsBackground = !transparentBackground
         scroll.contentView.backgroundColor = transparentBackground ? .clear : paper
@@ -145,6 +149,7 @@ struct NativeEditor: NSViewRepresentable {
         editor.reviewEnabled = review
         editor.reviewWords = words
         editor.decorate()
+        editor.updateNotebookRules()
         (scroll as? WritingScrollView)?.zoomDidApply(zoom)
         if let place {
             place.editor = editor
@@ -334,6 +339,8 @@ final class WritingTextView: NSTextView, PageHolding {
     var themeName = "graphite"
     var bodyFontFamily = "Charter"
     var lineSpacingRatio = 0.28
+    var notebook = false
+    var notebookRules: NotebookRulesView?
     var focusParagraph = false
     /// True fades text smoothly with distance from the paragraph being written; false dims it all evenly.
     var focusGradient = true
@@ -402,6 +409,7 @@ final class WritingTextView: NSTextView, PageHolding {
         super.setFrameSize(newSize)
         updatePageMargins()
         updateScrollRoom()
+        updateNotebookRules()
         settleOpening()
     }
 
@@ -418,7 +426,7 @@ final class WritingTextView: NSTextView, PageHolding {
 
     /// Everything that decides which words sit where on screen. Unchanged means the page hasn't moved.
     var layoutSignature: String {
-        "\(bounds.width)|\(pageWidth)|\(bodySize)|\(bodyFontFamily)|\(lineSpacingRatio)|\(typewriterMode)|\(textStorage?.length ?? 0)|\(enclosingScrollView?.contentView.bounds.origin.y ?? 0)"
+        "\(bounds.width)|\(pageWidth)|\(bodySize)|\(bodyFontFamily)|\(lineSpacingRatio)|\(notebook)|\(typewriterMode)|\(textStorage?.length ?? 0)|\(enclosingScrollView?.contentView.bounds.origin.y ?? 0)"
     }
 
     func open(at anchor: PageAnchor) {
@@ -768,6 +776,7 @@ final class WritingTextView: NSTextView, PageHolding {
                 }
                 // The page moved some other way than being put at a handed-over place, so that place is let go.
                 if !self.placing, let placedY = self.placedY, abs(clip.bounds.origin.y - placedY) > 0.5 { self.opening = nil }
+                self.updateNotebookRules()
                 guard self.focusParagraph, self.focusGradient else { return }
                 self.updateFocus()
             }

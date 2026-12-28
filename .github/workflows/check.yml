@@ -81,17 +81,17 @@ jobs:
       - name: Native editor regression checks
         run: |
           QUILL_CHECK_BUILD=$(swift build -c release --show-bin-path)
-          swiftc -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/check-editor.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-editor-checks
+          swiftc -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/NotebookRules.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/check-editor.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-editor-checks
           /tmp/quill-editor-checks
       - name: Parallel document regression checks
         run: |
           QUILL_CHECK_BUILD=$(swift build -c release --show-bin-path)
-          swiftc -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/ReadingView.swift Sources/Quill/SafeFile.swift Sources/Quill/ReferenceDocument.swift Sources/Quill/ReferencePane.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/check-reading-reference.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-parallel-checks
+          swiftc -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/NotebookRules.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/ReadingView.swift Sources/Quill/SafeFile.swift Sources/Quill/ReferenceDocument.swift Sources/Quill/ReferencePane.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/check-reading-reference.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-parallel-checks
           /tmp/quill-parallel-checks
       - name: Reading position checks
         run: |
           QUILL_CHECK_BUILD=$(swift build -c release --show-bin-path)
-          swiftc -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/ReadingView.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/check-reading-position.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-reading-position-checks
+          swiftc -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/NotebookRules.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/ReadingView.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/check-reading-position.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-reading-position-checks
           /tmp/quill-reading-position-checks
       - name: Story Timeline checks
         run: |
@@ -123,7 +123,7 @@ jobs:
       - name: Incremental styling random-edit check
         run: |
           QUILL_CHECK_BUILD=$(swift build -c release --show-bin-path)
-          swiftc -O -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/typing-fixture.swift scripts/check-incremental-styling.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-incremental-styling-checks
+          swiftc -O -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/NotebookRules.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/typing-fixture.swift scripts/check-incremental-styling.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-incremental-styling-checks
           # The three configurations run as two processes side by side: the long "defaults" run and the other two.
           QUILL_FUZZ_ONLY=defaults /tmp/quill-incremental-styling-checks > /tmp/fuzz-defaults.log 2>&1 & DEFAULTS=$!
           QUILL_FUZZ_ONLY="everything on,gradient focus" /tmp/quill-incremental-styling-checks > /tmp/fuzz-others.log 2>&1 & OTHERS=$!
@@ -135,7 +135,7 @@ jobs:
       - name: Typing benchmark (smoke run, no thresholds)
         run: |
           QUILL_CHECK_BUILD=$(swift build -c release --show-bin-path)
-          swiftc -O -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/typing-fixture.swift scripts/bench-typing.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-typing-bench
+          swiftc -O -I "$QUILL_CHECK_BUILD/Modules" Sources/Quill/NativeEditor.swift Sources/Quill/EditorStyling.swift Sources/Quill/NotebookRules.swift Sources/Quill/Import.swift Sources/Quill/MarkdownFileTypes.swift Sources/Quill/AccessibilitySupport.swift Sources/Quill/WorkspaceExperience.swift Sources/Quill/Presence.swift Sources/Quill/AmbientLayers.swift Sources/Quill/BugReport.swift Sources/Quill/ZoomSteps.swift Sources/Quill/FolderBrowser.swift Sources/Quill/FictionProject.swift Sources/Quill/WorldSidebar.swift Sources/Quill/RecentFiles.swift Sources/Quill/WritingStyle.swift scripts/typing-fixture.swift scripts/bench-typing.swift "$QUILL_CHECK_BUILD"/QuillCore.build/*.o -o /tmp/quill-typing-bench
           /tmp/quill-typing-bench --smoke
 
   # Sable Lightweight, the standalone checks that compile their own sources, and the XCTest suite.
@@ -184,6 +184,10 @@ jobs:
         run: |
           swiftc Sources/QuillCore/ThemePalette.swift scripts/check-contrast.swift -o /tmp/quill-contrast-checks
           /tmp/quill-contrast-checks
+      - name: Notebook checks
+        run: |
+          swiftc Sources/QuillCore/NotebookPage.swift scripts/check-notebook.swift -o /tmp/quill-notebook-checks
+          /tmp/quill-notebook-checks
       - name: Zoom step checks
         run: |
           swiftc Sources/Quill/ZoomSteps.swift scripts/check-zoom-steps.swift -o /tmp/quill-zoom-step-checks

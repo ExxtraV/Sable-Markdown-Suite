@@ -240,6 +240,7 @@ struct EditorSettings {
     var pageWidth = 680.0
     var fontFamily = "Charter"
     var lineSpacing = 0.28
+    var notebook = false
     var focusParagraph = false
     var focusGradient = true
     var syntaxClasses = 0
@@ -260,6 +261,7 @@ struct EditorSettings {
     static var everything: EditorSettings {
         var settings = EditorSettings()
         settings.focusParagraph = true
+        settings.notebook = true
         settings.syntaxClasses = WordClass.allCases.reduce(0) { $0 | $1.rawValue }
         settings.smartTypography = true
         settings.typewriterMode = "center"
@@ -328,7 +330,7 @@ final class HostedEditor {
         let binding = Binding<String>(get: { [unowned self] in self.text }, set: { [unowned self] in self.text = $0 })
         coordinator.parent = NativeEditor(text: binding, review: settings.review, words: settings.words, fontSize: settings.fontSize,
                                           pageWidth: settings.pageWidth, commands: commands, fontFamily: settings.fontFamily,
-                                          lineSpacing: settings.lineSpacing, focusParagraph: settings.focusParagraph,
+                                          lineSpacing: settings.lineSpacing, notebook: settings.notebook, focusParagraph: settings.focusParagraph,
                                           focusGradient: settings.focusGradient, syntaxClasses: settings.syntaxClasses,
                                           colorVersion: settings.colorVersion, spellCheckEnabled: settings.spellCheck,
                                           typewriterMode: settings.typewriterMode, nameHighlighter: settings.names ? highlighter : nil,
@@ -361,6 +363,7 @@ final class HostedEditor {
         editor.colorVersion = settings.colorVersion
         editor.bodyFontFamily = settings.fontFamily
         editor.lineSpacingRatio = settings.lineSpacing
+        editor.notebook = settings.notebook
         editor.focusParagraph = settings.focusParagraph
         editor.focusGradient = settings.focusGradient
         editor.bodySize = settings.fontSize

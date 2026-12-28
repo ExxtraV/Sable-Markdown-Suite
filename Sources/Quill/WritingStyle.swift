@@ -22,6 +22,8 @@ struct WritingStyleControls: View {
     @AppStorage("themeParticles") private var arcaneParticles = true
     @AppStorage("themeParticles-starfall") private var starfallParticles = true
     @AppStorage("themeParticles-cosmic") private var cosmicParticles = true
+    @AppStorage("themeParticles-fireplace") private var fireplaceParticles = true
+    @AppStorage("notebookMode") private var notebook = false
     @AppStorage("smartTypography") private var smartTypography = false
     /// Scene tags belong to Fiction Projects, so the lightweight editor leaves them out.
     var showsSceneTags = true
@@ -39,10 +41,11 @@ struct WritingStyleControls: View {
         switch WritingTheme.named(theme).particlesSetting {
         case "themeParticles": return $arcaneParticles
         case "themeParticles-cosmic": return $cosmicParticles
+        case "themeParticles-fireplace": return $fireplaceParticles
         default: return $starfallParticles
         }
     }
-    private let presets = [("Everyday", "Georgia"), ("Literary", "Charter"), ("Classic", "Baskerville"), ("Science fiction", "Menlo"), ("Manuscript", "Courier New")]
+    private let presets = [("Everyday", "Georgia"), ("Literary", "Charter"), ("Classic", "Baskerville"), ("Science fiction", "Menlo"), ("Manuscript", "Courier New"), ("Handwritten", "Bradley Hand")]
     private let families = NSFontManager.shared.availableFontFamilies.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
 
     var body: some View {
@@ -58,7 +61,7 @@ struct WritingStyleControls: View {
                 .accessibilityLabel("Themes")
                 Toggle("Darken toward the edges (dark themes)", isOn: $edgeShading)
                 if WritingTheme.named(theme).particles {
-                    Toggle(theme == "cosmic" ? "Nebula and drifting lights" : "Faint drifting particles", isOn: particlesBinding)
+                    Toggle(WritingTheme.named(theme).effectsLabel, isOn: particlesBinding)
                 }
                 LabeledContent("Edge darkness") {
                     HStack {
@@ -102,6 +105,11 @@ struct WritingStyleControls: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator, lineWidth: 0.5))
                     .accessibilityLabel("Preview in your font and theme: The story begins with a door.")
             }
+            Section("Notebook") {
+                Toggle("Ruled notebook lines", isOn: $notebook)
+                Text("Lines and a margin on any theme, with your words resting on them. Line spacing sets how far apart they are. For a handwritten page, choose the Handwritten font above. The lines are never saved in your file or exported.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Scrolling & focus") {
                 Picker("Scrolling", selection: $typewriterMode) {
                     Text("Standard").tag("off")
@@ -137,7 +145,7 @@ struct WritingStyleControls: View {
                 }
             }
             Section {
-                Button("Reset writing style") { family = "Charter"; customFont = false; size = 19; width = 680; spacing = 0.28; appearance = "dark"; theme = "graphite"; WritingZoom.set(1) }
+                Button("Reset writing style") { family = "Charter"; customFont = false; size = 19; width = 680; spacing = 0.28; notebook = false; appearance = "dark"; theme = "graphite"; WritingZoom.set(1) }
             }
         }
     }
@@ -155,6 +163,7 @@ struct ThemeSwatch: View {
                     Color(nsColor: theme.background)
                     if let haze = theme.haze { NebulaHaze(colors: haze, opacity: theme.hazeOpacity, animated: false) }
                     if let edge = theme.edgeColor { VignetteOverlay(color: edge, strength: 0.65) }
+                    if let glow = theme.glow { HearthGlow(color: glow, opacity: theme.glowOpacity) }
                     Text("Aa").font(.system(size: 20, weight: .medium, design: .serif)).foregroundStyle(Color(nsColor: theme.foreground))
                 }
                 .frame(height: 54)

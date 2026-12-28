@@ -39,7 +39,8 @@ enum MarkdownReading {
                 if run.bold { traits.insert(.boldFontMask) }
                 if run.italic { traits.insert(.italicFontMask) }
                 attributes[.font] = NSFontManager.shared.convert(font, toHaveTrait: traits)
-                if run.code { attributes[.font] = mono }
+                if run.italic, let face = attributes[.font] as? NSFont, !face.fontDescriptor.symbolicTraits.contains(.italic) { attributes[.obliqueness] = WritingTextView.slant }
+                if run.code { attributes[.font] = mono; attributes[.obliqueness] = nil }
                 if run.strike { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
                 if let address = run.link, let link = URL(string: address), ["https", "http", "mailto"].contains(link.scheme?.lowercased() ?? "") {
                     attributes[.link] = link

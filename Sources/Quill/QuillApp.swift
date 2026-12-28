@@ -112,6 +112,7 @@ struct WritingView: View {
     @AppStorage("fontSize") private var fontSize = 19.0
     @AppStorage("fontFamily") private var fontFamily = "Charter"
     @AppStorage("lineSpacing") private var lineSpacing = 0.28
+    @AppStorage("notebookMode") private var notebook = false
     @AppStorage("pageWidth") private var pageWidth = 680.0
     @AppStorage("sessionGoal") private var sessionGoal = 500
     @AppStorage(WritingGoal.enabledKey) private var deadlineGoalEnabled = false
@@ -134,6 +135,7 @@ struct WritingView: View {
     @AppStorage("themeParticles") private var arcaneParticles = true
     @AppStorage("themeParticles-starfall") private var starfallParticles = true
     @AppStorage("themeParticles-cosmic") private var cosmicParticles = true
+    @AppStorage("themeParticles-fireplace") private var fireplaceParticles = true
     @AppStorage("toolbarTools") private var toolbarTools = ToolbarLayout.defaultToken
     @StateObject private var commands = EditorCommands()
     @AppStorage("writingTheme") private var themeName = "graphite"
@@ -622,6 +624,7 @@ struct WritingView: View {
         switch theme.particlesSetting {
         case "themeParticles": return arcaneParticles
         case "themeParticles-cosmic": return cosmicParticles
+        case "themeParticles-fireplace": return fireplaceParticles
         default: return starfallParticles
         }
     }
@@ -965,11 +968,12 @@ struct WritingView: View {
                     Color(nsColor: theme.background)
                     if showsParticles, let haze = theme.haze { NebulaHaze(colors: haze, opacity: theme.hazeOpacity) }
                     if shadedPage, let edge = theme.edgeColor { VignetteOverlay(color: edge, strength: edgeStrength) }
+                    if showsParticles, let glow = theme.glow { HearthGlow(color: glow, opacity: theme.glowOpacity) }
                     if showsParticles { ParticleField(colors: theme.particleColors, count: theme.particleCount, drift: theme.particleDrift, bokeh: theme.particleBokeh) }
                 }
                 NativeEditor(text: $document.text, review: review, words: words, fontSize: fontSize,
                              pageWidth: pageWidth, commands: commands, fontFamily: fontFamily,
-                             lineSpacing: lineSpacing, focusParagraph: focus, focusGradient: focusStyle == "gradient", readOnly: reading, syntaxClasses: syntaxClasses,
+                             lineSpacing: lineSpacing, notebook: notebook, focusParagraph: focus, focusGradient: focusStyle == "gradient", readOnly: reading, syntaxClasses: syntaxClasses,
                              colorVersion: colorVersion, spellCheckEnabled: spellCheckEnabled, typewriterMode: typewriterMode,
                              nameHighlighter: !Edition.isLight && nameHighlights && browser.projectURL != nil && (activeURL == nil || browser.isInProject(activeURL)) ? cardIndex.highlighter : nil, nameShimmer: nameStyle == "shimmer",
                              nameKinds: Set(CardKind.allCases.filter { ($0 == .character && nameCharacters) || ($0 == .location && nameLocations) || ($0 == .lore && nameLore) }),
