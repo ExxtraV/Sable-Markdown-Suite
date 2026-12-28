@@ -78,8 +78,11 @@ extension WritingTextView: @preconcurrency NSLayoutManagerDelegate {
         let font = layoutManager.textStorage?.attribute(.font, at: start, effectiveRange: nil) as? NSFont
         let lines = page.lines(forTextSize: Double(font?.pointSize ?? 0))
         lineFragmentRect.pointee.size.height = CGFloat(page.pitch) * CGFloat(lines)
-        lineFragmentUsedRect.pointee.size.height = CGFloat(page.pitch) * CGFloat(lines)
         baselineOffset.pointee = CGFloat(page.baseline(lines: lines))
+        // The caret is as tall as the used part of the line. On a heading's two lines, that starts at the top of its letters.
+        let above = lines == 1 ? 0 : max(0, baselineOffset.pointee - (font?.ascender ?? 0)).rounded(.down)
+        lineFragmentUsedRect.pointee.origin.y = lineFragmentRect.pointee.minY + above
+        lineFragmentUsedRect.pointee.size.height = lineFragmentRect.pointee.height - above
         return true
     }
 }
