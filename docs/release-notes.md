@@ -1,23 +1,20 @@
-Sable Markdown Writer 1.1.0 gives Fiction Projects a desk with nothing on it but your manuscript, and a way to look up your world without leaving the sentence you're on. It also fixes a freeze, chapters missing from word counts and exports, and words that could be lost.
+Sable Markdown Writer 1.2.0 adds two new ways for the page to look: a dark brown theme lit by a low fire, and a page ruled like a notebook. It also fixes the page losing your place when you zoom.
 
-**New in Fiction Projects**
+**New in Writing Style**
 
-- **The desk is your manuscript.** A project now opens on a plain list of its chapters: number, title, and words, with the project's total at the top. The headings of the chapter you're writing sit beneath it, and a click jumps to one. The progress box and the length bars are gone. Search and your word goal are still there, tucked behind the magnifying glass and the ⋯ menu, and **Files** is the second tab. An arrow above the project's name takes you out of the project.
-- **Look up your world: ⌃⌘L.** Type a few letters of a name or alias and press Return. The character, place, or note opens as a card, and your cursor is still where you left it. It's also under **View → Look Up in Your World…**
-- **Acts.** **New Act…** in the ⋯ menu adds one, and it's an ordinary folder inside Manuscript. Drag a chapter onto an act, or right-click it and choose **Move Into**. Whole acts can be dragged and renamed too.
+- **Fireplace.** Dark brown paper and warm cream words, with a low glow along the bottom of the page and a few small embers rising slowly. The glow never flickers. **Firelight and embers** turns both off if you only want the colors.
+- **Notebook lines.** Turn on **Ruled notebook lines**, or choose **View → Notebook Lines**, and the page is ruled with a red margin line and your words resting on the lines. It works with every theme and every font, and the line spacing slider sets how far apart the lines are. Large headings take up two lines, the way you'd write them by hand. The lines are only on screen, so your files stay plain Markdown, and exports and Reading Mode leave them out.
+- **Handwritten.** A sixth font choice, Bradley Hand, for a page that looks written by hand.
 
 **Fixed**
 
-- **Chapters inside folders were left out.** If you kept chapters in folders inside Manuscript, they were missing from the chapter list, the word total, and the manuscript export. They're all counted now.
-- **Chapters can be dragged.** Dragging one in the Manuscript tab did nothing.
-- **A freeze when moving or renaming.** Moving or renaming a chapter you had just edited could lock Sable up.
-- **Words typed after a file went to the Trash.** If the file you had open was put in the Trash outside Sable, macOS could call it locked and new words could be lost. They now stay on the page as an unsaved draft until you choose **Put Back** or **Save As…**
-- **Show Folder finds the whole project.** For a chapter in a project outside your writing folder, it used to list only that chapter's own folder.
+- **The page keeps your place.** Zooming, or changing the font, size, line spacing, or page width, could slide the page to a different passage. The line at the top of the window now stays where it is.
+- **Bold and italics show in every font.** Some fonts come without a bold or an italic, so words marked that way looked like all the others. Sable now draws them thicker or leaning.
 
 **Good to know**
 
-- **Check any folders inside Manuscript.** Every Markdown file in them now counts toward your total and is exported, so a "Deleted Scenes" folder there will show up. Move it to Notes, or leave those chapters out in the export sheet.
-- After **Put Back**, an older copy of the file may stay in the Trash, because macOS doesn't always let Sable take it out. The file back in your folder is the current one.
+- Both new looks are off until you choose them. Nothing about your page changes when you update.
+- With notebook lines on, a long heading that wraps has an empty ruled line between its rows.
 - Sable isn't notarized by Apple yet, so a fresh download needs **Open Anyway** in System Settings → Privacy & Security the first time; the README's Install section walks through it, and has a one-line Terminal route too.
 
 _Release notes written by Claude Code._
