@@ -129,6 +129,9 @@ import QuillCore
         @Published var size = 19.0
         @Published var spacing = 0.28
         @Published var notebook = false
+        @Published var width = 680.0
+        @Published var family = "Charter"
+        @Published var scrolling = "off"
     }
 
     struct Page: View {
@@ -137,7 +140,7 @@ import QuillCore
         let place: PagePlace
         var body: some View {
             ZStack {
-                NativeEditor(text: $mode.text, review: false, words: "", fontSize: mode.size, pageWidth: 680, commands: commands, lineSpacing: mode.spacing, notebook: mode.notebook, readOnly: mode.reading, place: place)
+                NativeEditor(text: $mode.text, review: false, words: "", fontSize: mode.size, pageWidth: mode.width, commands: commands, fontFamily: mode.family, lineSpacing: mode.spacing, notebook: mode.notebook, readOnly: mode.reading, typewriterMode: mode.scrolling, place: place)
                     .opacity(mode.reading ? 0 : 1)
                 if mode.reading { ReadingView(text: mode.text, family: "Charter", size: mode.size, spacing: 0.28, width: 680, place: place) }
             }
@@ -273,7 +276,11 @@ import QuillCore
         precondition(editor.selectedRange() == NSRange(location: target, length: 0), "The caret follows a click: \(editor.selectedRange()) vs \(target)")
 
         // Changing how the page looks keeps the paragraph at the top of the window there, and changing it back moves nothing
-        for paragraph in [40, 210, 380] {
+        // (with the line being written kept centered too: only typing and the arrow keys may move that page)
+        for (paragraph, scrolling) in [(40, "off"), (210, "off"), (380, "off"), (40, "center"), (210, "center")] {
+            mode.scrolling = scrolling
+            host.layoutSubtreeIfNeeded()
+            window.makeFirstResponder(editor)
             scrollEditor(toParagraph: paragraph, below: -4)
             let before = editorTop(), startY = editorClip.bounds.origin.y
             precondition(before.paragraph == paragraph, "The check put paragraph \(paragraph) at the top: \(before)")
@@ -289,9 +296,16 @@ import QuillCore
             change("Wider line spacing") { mode.spacing = 0.6 }
             change("The old line spacing") { mode.spacing = 0.28 }
             change("Zooming back") { mode.size -= 6 }
+            change("A narrower page") { mode.width = 520 }
+            change("The old width") { mode.width = 680 }
+            change("Another font") { mode.family = "Bradley Hand" }
+            change("The old font") { mode.family = "Charter" }
             change("Turning notebook lines off") { mode.notebook = false }
             precondition(abs(editorClip.bounds.origin.y - startY) < 1, "The page is back where it began: \(editorClip.bounds.origin.y) vs \(startY)")
         }
+
+        mode.scrolling = "off"
+        host.layoutSubtreeIfNeeded()
 
         // The top and the end of a chapter stay the top and the end
         // (AppKit can leave a text view's frame away from zero, so the top is wherever the page begins.)
