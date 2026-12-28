@@ -85,7 +85,7 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
     /// How far letters lean when a font has no italic of its own.
     static let slant = 0.2
     /// How bold is drawn in a font with only one weight: letters filled and outlined, in percent of their size.
-    static let thickening = -4.0
+    static let thickening = -6.0
 
     /// True when the attributes on screen match the text: nothing has been typed since the last pass.
     var isStyleCurrent: Bool { style.previous != nil && style.edits.isClean && textStorage?.delegate === self }

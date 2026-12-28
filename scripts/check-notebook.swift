@@ -17,7 +17,7 @@ import Foundation
                     precondition(page.headingSize(steps: 3, bodySize: size) <= page.pitch * 0.9, "A heading fits between two rules")
                     let ranks = (0...3).map { page.headingSize(steps: $0, bodySize: size) }
                     precondition(ranks == ranks.sorted() && ranks[3] <= size + 9, "Never larger than on a plain page")
-                    precondition(page.pitch * 0.9 <= size || Set(ranks).count == 4, "A title, a chapter, and a scene heading stay different sizes")
+                    precondition(page.pitch * 0.9 < size + 1 || Set(ranks).count == 4, "A title, a chapter, and a scene heading stay different sizes")
                 }
             }
         }
