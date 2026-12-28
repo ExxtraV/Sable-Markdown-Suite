@@ -127,6 +127,8 @@ import QuillCore
         @Published var reading = false
         @Published var text = ""
         @Published var size = 19.0
+        @Published var spacing = 0.28
+        @Published var notebook = false
     }
 
     struct Page: View {
@@ -135,7 +137,7 @@ import QuillCore
         let place: PagePlace
         var body: some View {
             ZStack {
-                NativeEditor(text: $mode.text, review: false, words: "", fontSize: mode.size, pageWidth: 680, commands: commands, readOnly: mode.reading, place: place)
+                NativeEditor(text: $mode.text, review: false, words: "", fontSize: mode.size, pageWidth: 680, commands: commands, lineSpacing: mode.spacing, notebook: mode.notebook, readOnly: mode.reading, place: place)
                     .opacity(mode.reading ? 0 : 1)
                 if mode.reading { ReadingView(text: mode.text, family: "Charter", size: mode.size, spacing: 0.28, width: 680, place: place) }
             }
@@ -269,6 +271,27 @@ import QuillCore
         clicked.setSelectedRange(NSRange(location: onPage, length: 0))
         setReading(false)
         precondition(editor.selectedRange() == NSRange(location: target, length: 0), "The caret follows a click: \(editor.selectedRange()) vs \(target)")
+
+        // Changing how the page looks keeps the paragraph at the top of the window there, and changing it back moves nothing
+        for paragraph in [40, 210, 380] {
+            scrollEditor(toParagraph: paragraph, below: -4)
+            let before = editorTop(), startY = editorClip.bounds.origin.y
+            precondition(before.paragraph == paragraph, "The check put paragraph \(paragraph) at the top: \(before)")
+            func change(_ what: String, _ apply: () -> Void) {
+                apply()
+                host.layoutSubtreeIfNeeded()
+                spin()
+                let after = editorTop()
+                precondition(after.paragraph == paragraph && abs(after.below - before.below) < 1, "\(what) keeps paragraph \(paragraph) where it was: \(after) vs \(before)")
+            }
+            change("Turning notebook lines on") { mode.notebook = true }
+            change("Zooming in") { mode.size += 6 }
+            change("Wider line spacing") { mode.spacing = 0.6 }
+            change("The old line spacing") { mode.spacing = 0.28 }
+            change("Zooming back") { mode.size -= 6 }
+            change("Turning notebook lines off") { mode.notebook = false }
+            precondition(abs(editorClip.bounds.origin.y - startY) < 1, "The page is back where it began: \(editorClip.bounds.origin.y) vs \(startY)")
+        }
 
         // The top and the end of a chapter stay the top and the end
         // (AppKit can leave a text view's frame away from zero, so the top is wherever the page begins.)

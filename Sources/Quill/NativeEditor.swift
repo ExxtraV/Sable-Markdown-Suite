@@ -115,6 +115,10 @@ struct NativeEditor: NSViewRepresentable {
         (scroll as? WritingScrollView)?.sidebarGesture = sidebarGesture
         (scroll as? WritingScrollView)?.zoomKey = zoomKey
         let zoom = self.zoom ?? globalZoom
+        // Text above the window changes height with these, which would slide the page to another passage.
+        let reflows = editor.notebook != notebook || editor.bodySize != fontSize * zoom || editor.bodyFontFamily != fontFamily
+            || editor.lineSpacingRatio != lineSpacing || editor.pageWidth != pageWidth * zoom
+        let held = reflows ? editor.placeToKeep() : nil
         editor.syntaxClasses = syntaxClasses
         editor.colorVersion = colorVersion
         editor.bodyFontFamily = fontFamily
@@ -149,6 +153,7 @@ struct NativeEditor: NSViewRepresentable {
         editor.reviewEnabled = review
         editor.reviewWords = words
         editor.decorate()
+        if let held { editor.open(at: held) }
         editor.updateNotebookRules()
         (scroll as? WritingScrollView)?.zoomDidApply(zoom)
         if let place {
@@ -423,6 +428,13 @@ final class WritingTextView: NSTextView, PageHolding {
 
     /// The line at the top of the visible page, as a place in the file.
     func pageAnchor() -> PageAnchor? { topLine().map { PageAnchor(offset: $0.character, below: $0.below) } }
+
+    /// The place to put back after a change to how the text is laid out. A place still being held is kept as it is, so
+    /// zooming in and out again, or turning notebook lines on and off, ends exactly where it began.
+    func placeToKeep() -> PageAnchor? {
+        guard window != nil, isStyleCurrent else { return nil }
+        return opening ?? pageAnchor()
+    }
 
     /// Everything that decides which words sit where on screen. Unchanged means the page hasn't moved.
     var layoutSignature: String {
