@@ -19,8 +19,13 @@ public struct NotebookPage: Equatable, Sendable {
         baseline = pitch - max(descent, gap + 1).rounded(.up)
     }
 
-    /// Headings are larger than the body, but still have to fit between two rules.
-    public func headingSize(_ wanted: Double) -> Double { min(wanted, (pitch * 0.9).rounded(.down)) }
+    /// The size of a heading `steps` ranks above the body (3 for a title, 0 for the smallest). On a plain page each step is
+    /// 3 points. Here a title still has to fit between two rules, so the steps shrink together and every rank stays distinct.
+    public func headingSize(steps: Int, bodySize: Double) -> Double {
+        let tallest = pitch * 0.9
+        let step = min(3, max(0, (tallest - bodySize) / 3))
+        return min(bodySize + Double(steps) * step, tallest)
+    }
 
     /// Where the rules cross the stretch of page from `top` to `bottom`, for text whose first line starts at `textTop`.
     /// The page is ruled above the first line and below the last one too.

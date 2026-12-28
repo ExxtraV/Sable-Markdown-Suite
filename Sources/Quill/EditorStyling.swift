@@ -84,6 +84,8 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
 
     /// How far letters lean when a font has no italic of its own.
     static let slant = 0.2
+    /// How bold is drawn in a font with only one weight: letters filled and outlined, in percent of their size.
+    static let thickening = -4.0
 
     /// True when the attributes on screen match the text: nothing has been typed since the last pass.
     var isStyleCurrent: Bool { style.previous != nil && style.edits.isClean && textStorage?.delegate === self }
@@ -190,8 +192,8 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
         // Heading sizes precede inline traits so bold/italic can compose with headings.
         for span in spans {
             if case let .heading(level) = span.kind {
-                let wanted = bodySize + Double(max(0, 4 - level)) * 3
-                let size = style.notebookPage?.headingSize(wanted) ?? wanted
+                let steps = max(0, 4 - level)
+                let size = style.notebookPage?.headingSize(steps: steps, bodySize: bodySize) ?? bodySize + Double(steps) * 3
                 let font = NSFontManager.shared.font(withFamily: bodyFontFamily, traits: .boldFontMask, weight: 9, size: size) ?? .systemFont(ofSize: size, weight: .semibold)
                 storage.addAttribute(.font, value: font, range: span.range)
             }
@@ -210,12 +212,18 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
                 var slants = false
                 if case .italic = span.kind { slants = true }
                 if case .boldItalic = span.kind { slants = true }
+                var bolds = true
+                if case .italic = span.kind { bolds = false }
                 for (range, font) in runs {
                     storage.addAttribute(.font, value: font, range: range)
+                    // Bradley Hand comes in one weight, so its bold is the same face drawn a little thicker.
+                    if bolds, font.fontName == base.fontName { storage.addAttribute(.strokeWidth, value: Self.thickening, range: range) }
                     // Handwriting fonts rarely have an italic, so their letters are leaned instead.
                     if slants, !font.fontDescriptor.symbolicTraits.contains(.italic) { storage.addAttribute(.obliqueness, value: Self.slant, range: range) }
                 }
             case .code:
+                storage.removeAttribute(.obliqueness, range: span.range)
+                storage.removeAttribute(.strokeWidth, range: span.range)
                 storage.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: bodySize * 0.87, weight: .regular), .backgroundColor: NSColor.quaternaryLabelColor], range: span.range)
             case .link:
                 storage.addAttributes([.foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue], range: span.content)

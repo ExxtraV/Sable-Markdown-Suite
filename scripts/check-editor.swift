@@ -534,6 +534,10 @@ import QuillCore
         page.decorate()
         let handwritten = page.textStorage!.attributes(at: leaning, effectiveRange: nil)
         precondition((handwritten[.font] as! NSFont).fontDescriptor.symbolicTraits.contains(.italic) || handwritten[.obliqueness] != nil, "Italics show in a font without an italic")
+        let strong = (text as NSString).range(of: "bold").location, plainWord = (text as NSString).range(of: "Plain").location
+        let boldFont = page.textStorage!.attribute(.font, at: strong, effectiveRange: nil) as! NSFont, bodyFace = page.textStorage!.attribute(.font, at: plainWord, effectiveRange: nil) as! NSFont
+        precondition(boldFont.fontName != bodyFace.fontName || page.textStorage!.attribute(.strokeWidth, at: strong, effectiveRange: nil) != nil, "Bold shows in a font with one weight")
+        precondition(page.textStorage!.attribute(.strokeWidth, at: plainWord, effectiveRange: nil) == nil, "Only bold words are thickened")
 
         let rules = page.notebookRules!
         precondition(rules.superview === room && room.subviews.firstIndex(of: rules)! < room.subviews.firstIndex(of: page)!, "The rules are under the text")
