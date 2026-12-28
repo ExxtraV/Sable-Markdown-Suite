@@ -522,10 +522,16 @@ import QuillCore
             page.decorate()
             page.updateNotebookRules()
             let ruled = page.notebookPage!
+            var down = 0
             for (index, line) in lines().enumerated() {
-                precondition(line.rect.height == CGFloat(ruled.pitch) && line.rect.minY == CGFloat(Double(index) * ruled.pitch), "Line \(index) in \(family) sits on the grid: \(line.rect), pitch \(ruled.pitch)")
-                precondition(abs(line.baseline - CGFloat(ruled.baseline)) < 0.01, "Line \(index) in \(family) rests on its rule: \(line.baseline), not \(ruled.baseline)")
+                let tall = Int((line.rect.height / CGFloat(ruled.pitch)).rounded())
+                precondition(line.rect.height == CGFloat(Double(tall) * ruled.pitch) && line.rect.minY == CGFloat(Double(down) * ruled.pitch), "Line \(index) in \(family) sits on the grid: \(line.rect), pitch \(ruled.pitch)")
+                precondition(abs(line.baseline - CGFloat(ruled.baseline(lines: tall))) < 0.01, "Line \(index) in \(family) rests on its rule: \(line.baseline), not \(ruled.baseline(lines: tall))")
+                down += tall
             }
+            precondition(down - lines().count == 1 || down - lines().count == 2, "Only headings take two ruled lines: \(down) for \(lines().count) lines in \(family)")
+            let title = page.textStorage!.attribute(.font, at: 2, effectiveRange: nil) as! NSFont
+            precondition(abs(title.pointSize - CGFloat(size + 9)) < 0.01, "A title is as large as on a plain page: \(title.pointSize)")
             let last = layout.extraLineFragmentRect
             precondition(abs(last.height - CGFloat(ruled.pitch)) < 0.01, "The empty last line is as tall as the rest: \(last), pitch \(ruled.pitch)")
         }

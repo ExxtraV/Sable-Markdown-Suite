@@ -14,10 +14,13 @@ import Foundation
                     precondition(page.pitch >= (ascent + descent) * size, "A line of text fits between two rules")
                     precondition(page.baseline >= ascent * size - 1.5, "Letters don't reach into the line above (\(page), \(size))")
                     precondition(page.baseline + page.gap < page.pitch, "The rule is inside its own line")
-                    precondition(page.headingSize(steps: 3, bodySize: size) <= page.pitch * 0.9, "A heading fits between two rules")
-                    let ranks = (0...3).map { page.headingSize(steps: $0, bodySize: size) }
-                    precondition(ranks == ranks.sorted() && ranks[3] <= size + 9, "Never larger than on a plain page")
-                    precondition(page.pitch * 0.9 < size + 1 || Set(ranks).count == 4, "A title, a chapter, and a scene heading stay different sizes")
+                    precondition(page.lines(forTextSize: size) == 1, "The body takes one ruled line")
+                    for heading in [size + 3, size + 6, size + 9] {
+                        let lines = page.lines(forTextSize: page.headingSize(heading))
+                        precondition(page.headingSize(heading) <= Double(lines) * max(size, page.pitch * 0.9), "A heading fits in the lines it takes")
+                        precondition(size < 12 || page.headingSize(heading) == heading, "A heading is as large as on a plain page")
+                        precondition(page.baseline(lines: lines) == Double(lines - 1) * page.pitch + page.baseline, "And rests on the last of them")
+                    }
                 }
             }
         }

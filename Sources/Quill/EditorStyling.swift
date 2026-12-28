@@ -192,8 +192,8 @@ extension WritingTextView: @preconcurrency NSTextStorageDelegate {
         // Heading sizes precede inline traits so bold/italic can compose with headings.
         for span in spans {
             if case let .heading(level) = span.kind {
-                let steps = max(0, 4 - level)
-                let size = style.notebookPage?.headingSize(steps: steps, bodySize: bodySize) ?? bodySize + Double(steps) * 3
+                let wanted = bodySize + Double(max(0, 4 - level)) * 3
+                let size = style.notebookPage?.headingSize(wanted) ?? wanted
                 let font = NSFontManager.shared.font(withFamily: bodyFontFamily, traits: .boldFontMask, weight: 9, size: size) ?? .systemFont(ofSize: size, weight: .semibold)
                 storage.addAttribute(.font, value: font, range: span.range)
             }

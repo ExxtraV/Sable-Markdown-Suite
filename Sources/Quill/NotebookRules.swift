@@ -67,16 +67,19 @@ extension WritingTextView {
     }
 }
 
-/// In notebook mode every line is exactly one pitch tall with its baseline in the same place, so a heading, a bit of code,
-/// or a word in a fallback font can't push the text off the rules.
+/// In notebook mode every line is exactly one pitch tall, or two for a large heading, with its baseline just above a rule,
+/// so a heading, a bit of code, or a word in a fallback font can't push the text off the rules.
 extension WritingTextView: @preconcurrency NSLayoutManagerDelegate {
     func layoutManager(_ layoutManager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
                        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
                        in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
         guard let page = style.notebookPage else { return false }
-        lineFragmentRect.pointee.size.height = CGFloat(page.pitch)
-        lineFragmentUsedRect.pointee.size.height = CGFloat(page.pitch)
-        baselineOffset.pointee = CGFloat(page.baseline)
+        let start = layoutManager.characterIndexForGlyph(at: glyphRange.location)
+        let font = layoutManager.textStorage?.attribute(.font, at: start, effectiveRange: nil) as? NSFont
+        let lines = page.lines(forTextSize: Double(font?.pointSize ?? 0))
+        lineFragmentRect.pointee.size.height = CGFloat(page.pitch) * CGFloat(lines)
+        lineFragmentUsedRect.pointee.size.height = CGFloat(page.pitch) * CGFloat(lines)
+        baselineOffset.pointee = CGFloat(page.baseline(lines: lines))
         return true
     }
 }
