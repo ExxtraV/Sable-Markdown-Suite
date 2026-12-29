@@ -293,6 +293,12 @@ struct WritingView: View {
             // The title bar names the window's document, the chapter, and can rename it. In World that's the wrong page.
             if let window = commands.editor?.window {
                 window.titleVisibility = value ? .hidden : .visible
+                // An alert in World makes the window lose track of the icon and arrow. Naming its file afresh brings them back.
+                if !value, let file = window.representedURL {
+                    window.representedURL = nil
+                    window.representedURL = file
+                    window.windowController?.synchronizeWindowTitleWithDocumentName()
+                }
                 for button in [NSWindow.ButtonType.documentIconButton, .documentVersionsButton] { window.standardWindowButton(button)?.isHidden = value }
             }
             guard !value, !reading, let editor = commands.editor else { return }
