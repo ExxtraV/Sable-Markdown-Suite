@@ -131,6 +131,15 @@ import QuillCore
         precondition(rgb(attr(.foregroundColor, lowerAt)) != rgb(WritingTextView.nameColor(.character)), "A lowercase single word isn't a name")
         precondition(named.nameRanges.count == 3, "Marren Vale, the Pier, and Vale: \(named.nameRanges.count)")
 
+        // A page that isn't the window's document takes the File menu's Rename… itself; any other editor leaves it alone
+        final class PageMenu: NSObject { @objc func renameDocument(_ sender: Any?) {} }
+        let pageMenu = PageMenu()
+        let renameItem = #selector(PageMenu.renameDocument(_:))
+        precondition(named.supplementalTarget(forAction: renameItem, sender: nil) as? NSObject !== pageMenu && !named.responds(to: renameItem), "The draft leaves Rename… with its window")
+        named.pageMenu = pageMenu
+        precondition(named.supplementalTarget(forAction: renameItem, sender: nil) as? NSObject === pageMenu, "A World page renames itself")
+        named.pageMenu = nil
+
         // Right-clicking a highlighted name offers to open its file or show its card; ordinary text doesn't
         let marrenCard = nameCard("Marren Vale", .character), pierCard = nameCard("The Pier", .location)
         named.nameCards = [marrenCard, pierCard]

@@ -62,6 +62,8 @@ struct NativeEditor: NSViewRepresentable {
     /// The document whose saves must wait for typing to reach `text` (the window's document when nil).
     var editingDocument: NSDocument? = nil
     var saveAction: (() -> Void)? = nil
+    /// Takes the File menu's items for a page that isn't the window's document (nil leaves them with the window).
+    var pageMenu: NSObject? = nil
     var sidebarGesture: (() -> Void)? = nil
     /// Shared with the Reading Mode page shown in this editor's stead, so the two open at the same paragraph.
     var place: PagePlace? = nil
@@ -112,6 +114,7 @@ struct NativeEditor: NSViewRepresentable {
         editor.isContinuousSpellCheckingEnabled = spellCheckEnabled
         editor.isGrammarCheckingEnabled = spellCheckEnabled
         editor.saveAction = saveAction
+        editor.pageMenu = pageMenu
         (scroll as? WritingScrollView)?.sidebarGesture = sidebarGesture
         (scroll as? WritingScrollView)?.zoomKey = zoomKey
         let zoom = self.zoom ?? globalZoom
@@ -341,6 +344,7 @@ final class WritingTextView: NSTextView, PageHolding {
     var syntaxClasses = 0
     var colorVersion = 0
     var saveAction: (() -> Void)?
+    var pageMenu: NSObject?
     var themeName = "graphite"
     var bodyFontFamily = "Charter"
     var lineSpacingRatio = 0.28
@@ -774,6 +778,11 @@ final class WritingTextView: NSTextView, PageHolding {
         (delegate as? NativeEditor.Coordinator)?.flush()
         if let saveAction { saveAction() }
         else { _ = nextResponder?.tryToPerform(#selector(saveDocument(_:)), with: sender) }
+    }
+
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let pageMenu, pageMenu.responds(to: action) { return pageMenu }
+        return super.supplementalTarget(forAction: action, sender: sender)
     }
 
     /// The gradient depends on what is on screen, so it has to follow the scroll position.

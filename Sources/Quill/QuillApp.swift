@@ -65,13 +65,6 @@ struct QuillApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…", action: updater.check).disabled(!updater.canCheck)
             }
-            CommandGroup(after: .textEditing) {
-                Button(Edition.isLight ? "Find…" : "Find in Manuscript…") {
-                    let item = NSMenuItem()
-                    item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
-                    NSApp.sendAction(#selector(NSTextView.performFindPanelAction(_:)), to: nil, from: item)
-                }.keyboardShortcut("f")
-            }
             CommandMenu("Markdown") {
                 Button("Bold") { send(#selector(WritingTextView.markBold(_:))) }.keyboardShortcut("b")
                 Button("Italic") { send(#selector(WritingTextView.markItalic(_:))) }.keyboardShortcut("i")
@@ -297,6 +290,8 @@ struct WritingView: View {
         .quietAnimation(.smooth(duration: 0.3), value: deskShown)
         .onChange(of: inWorld) { _, value in
             Announce.say(value ? "World" : "Draft")
+            // The title bar names the window's document, the chapter, and can rename it. In World that's the wrong page.
+            commands.editor?.window?.titleVisibility = value ? .hidden : .visible
             guard !value, !reading, let editor = commands.editor else { return }
             DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
         }
@@ -606,10 +601,14 @@ struct WritingView: View {
                              editor.documentUndoManager = page.undoManager
                              editor.editingDocument = page
                              editor.saveAction = { page.saveParallel() }
-                             editor.place = world.place
+                             editor.place = world.place(for: page)
+                             editor.pageMenu = world.fileMenu
                              return editor
                          },
-                         open: { openInWorld($0, at: $1) }, back: { goToDraft() })
+                         open: { openInWorld($0, at: $1) }, back: { goToDraft() },
+                         rename: { url, name in
+                             do { try browser.rename(BrowserEntry(url: url, isDirectory: false), to: name) } catch { errorMessage = error.localizedDescription }
+                         })
             .padding(.top, edge == .top ? reserve : 0)
             .padding(.leading, edge == .left ? reserve : 0)
             .padding(.trailing, edge == .right ? reserve : 0)

@@ -9,6 +9,7 @@ struct StoryTimelinePage: View {
     let open: (URL, NSRange) -> Void
     @State private var points: [StoryBeatPoint] = []
     @State private var loading = true
+    @AppStorage("writingTheme") private var themeName = "graphite"
 
     private let columnWidth: CGFloat = 128
     /// The arc takes the height World gives it, within reason.
@@ -67,9 +68,12 @@ struct StoryTimelinePage: View {
                 VStack(spacing: 6) {
                     Text(point.title).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                         .frame(width: columnWidth - 14).multilineTextAlignment(.center)
-                    if let beat = point.beat { Text(beat.rawValue).font(.system(size: 9, weight: .semibold)).foregroundStyle(color(for: beat)) }
+                    if let beat = point.beat { Text(beat.rawValue).font(.system(size: 9, weight: .semibold)).foregroundStyle(.primary) }
                 }
                 .fixedSize()
+                // The arc runs behind the words, not through them.
+                .padding(.horizontal, 4).padding(.vertical, 2)
+                .background(Color(nsColor: WritingTheme.named(themeName).background).opacity(0.9), in: RoundedRectangle(cornerRadius: 5))
                 .position(x: position.x, y: max(20, position.y - 34))
                 // The point's own button speaks the title and beat, so the written label isn't read a second time.
                 .accessibilityHidden(true)
@@ -77,7 +81,7 @@ struct StoryTimelinePage: View {
                 Button { open(point.url, point.range) } label: {
                     Circle().fill(point.beat != nil ? color(for: point.beat!) : Color.accentColor)
                         .frame(width: point.beat != nil ? 11 : 7, height: point.beat != nil ? 11 : 7)
-                        .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+                        .overlay(Circle().strokeBorder(.primary.opacity(0.35), lineWidth: 1))
                         // A bigger target than the dot, for the pointer and for a keyboard focus ring.
                         .frame(width: 22, height: 22).contentShape(Circle())
                 }
@@ -113,14 +117,17 @@ struct StoryTimelinePage: View {
     }
 
     private var legend: some View {
-        HStack(spacing: 16) {
-            ForEach(StoryBeat.allCases, id: \.self) { beat in
-                Label(beat.rawValue, systemImage: "circle.fill").font(.caption2).foregroundStyle(.secondary)
-                    .labelStyle(.titleAndIcon).imageScale(.small)
-                    .foregroundColor(color(for: beat))
-                    .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 8) {
+            // Wraps in a narrow window. The color is in the dot alone, so the words read on any theme.
+            FlowLayout(spacing: 14) {
+                ForEach(StoryBeat.allCases, id: \.self) { beat in
+                    HStack(spacing: 5) {
+                        Circle().fill(color(for: beat)).overlay(Circle().strokeBorder(.primary.opacity(0.35), lineWidth: 1)).frame(width: 8, height: 8)
+                        Text(beat.rawValue).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
             }
-            Spacer()
+            .accessibilityHidden(true)
             Text("Click a point, or Tab to one and press Space, to open it in the outline.").font(.caption2).foregroundStyle(.secondary)
         }
     }

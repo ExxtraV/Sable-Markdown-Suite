@@ -1030,6 +1030,11 @@ struct WritingCommands: Commands {
             }
         }
         CommandGroup(after: .textEditing) {
+            Button(light ? "Find…" : (actions?.inWorld == true ? "Find on This Page…" : "Find in Manuscript…")) {
+                let item = NSMenuItem()
+                item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
+                NSApp.sendAction(#selector(NSTextView.performFindPanelAction(_:)), to: nil, from: item)
+            }.keyboardShortcut("f")
             if !light {
                 Button("Find & Replace in Project…") { actions?.findInProject() }.keyboardShortcut("f", modifiers: [.command, .option, .shift]).disabled(actions == nil)
             }
