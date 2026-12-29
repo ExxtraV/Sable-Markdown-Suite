@@ -3,31 +3,31 @@ import AppKit
 
 /// The Outline folder's headings laid out along a dramatic arc, so a story's shape is visible at a glance.
 /// Untagged headings are spread evenly along a classic rise-and-fall curve; tagged ones (Climax, Midpoint…)
-/// sit at their usual place on it. Clicking a point jumps straight to that heading.
-struct StoryTimelineWindow: View {
+/// sit at their usual place on it. Clicking a point opens the outline at that heading.
+struct StoryTimelinePage: View {
     let project: URL
     let open: (URL, NSRange) -> Void
-    let close: () -> Void
     @State private var points: [StoryBeatPoint] = []
     @State private var loading = true
+    @AppStorage("writingTheme") private var themeName = "graphite"
 
     private let columnWidth: CGFloat = 128
-    private let chartHeight: CGFloat = 260
+    /// The arc takes the height World gives it, within reason.
+    @State private var chartHeight: CGFloat = 260
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Story Timeline").font(.title3.weight(.semibold)).accessibilitySectionHeading()
-                Spacer()
-                Button("Done", action: close).keyboardShortcut(.cancelAction)
-            }
+            Text("Story Timeline").font(.title3.weight(.semibold)).accessibilitySectionHeading()
             if loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if points.isEmpty {
                 emptyState
             } else {
-                ScrollView(.horizontal) {
-                    chart.padding(.top, 10).padding(.bottom, 4)
+                GeometryReader { proxy in
+                    ScrollView(.horizontal) {
+                        chart.padding(.top, 10).padding(.bottom, 4).frame(minHeight: proxy.size.height, alignment: .center)
+                    }
+                    .onChange(of: proxy.size.height, initial: true) { _, height in chartHeight = min(460, max(220, height - 40)) }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Story arc")
@@ -35,8 +35,8 @@ struct StoryTimelineWindow: View {
                 legend
             }
         }
-        .padding(20)
-        .frame(width: 780, height: 480)
+        .padding(.horizontal, 28).padding(.top, 60).padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task { await load() }
     }
 
@@ -68,9 +68,13 @@ struct StoryTimelineWindow: View {
                 VStack(spacing: 6) {
                     Text(point.title).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                         .frame(width: columnWidth - 14).multilineTextAlignment(.center)
-                    if let beat = point.beat { Text(beat.rawValue).font(.system(size: 9, weight: .semibold)).foregroundStyle(color(for: beat)) }
+                    if let beat = point.beat { Text(beat.rawValue).font(.system(size: 9, weight: .semibold)).foregroundStyle(.primary) }
                 }
                 .fixedSize()
+                // The arc runs behind the words, not through them.
+                .padding(.horizontal, 4).padding(.vertical, 2)
+                // Soft edges, so nothing shows where the page has haze or shading.
+                .background { Color(nsColor: WritingTheme.named(themeName).background).opacity(0.85).blur(radius: 5) }
                 .position(x: position.x, y: max(20, position.y - 34))
                 // The point's own button speaks the title and beat, so the written label isn't read a second time.
                 .accessibilityHidden(true)
@@ -78,7 +82,7 @@ struct StoryTimelineWindow: View {
                 Button { open(point.url, point.range) } label: {
                     Circle().fill(point.beat != nil ? color(for: point.beat!) : Color.accentColor)
                         .frame(width: point.beat != nil ? 11 : 7, height: point.beat != nil ? 11 : 7)
-                        .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+                        .overlay(Circle().strokeBorder(.primary.opacity(0.35), lineWidth: 1))
                         // A bigger target than the dot, for the pointer and for a keyboard focus ring.
                         .frame(width: 22, height: 22).contentShape(Circle())
                 }
@@ -87,7 +91,7 @@ struct StoryTimelineWindow: View {
                 .help(point.beat != nil ? "\(point.title) — \(point.beat!.rawValue)" : point.title)
                 .accessibilityLabel(StoryTimelineSummary.label(for: point))
                 .accessibilityValue(StoryTimelineSummary.value(for: point, at: index, of: points.count))
-                .accessibilityHint("Closes the timeline and jumps to this heading in your writing")
+                .accessibilityHint("Opens the outline at this heading")
             }
         }
         .frame(width: width, height: chartHeight, alignment: .bottomLeading)
@@ -114,15 +118,18 @@ struct StoryTimelineWindow: View {
     }
 
     private var legend: some View {
-        HStack(spacing: 16) {
-            ForEach(StoryBeat.allCases, id: \.self) { beat in
-                Label(beat.rawValue, systemImage: "circle.fill").font(.caption2).foregroundStyle(.secondary)
-                    .labelStyle(.titleAndIcon).imageScale(.small)
-                    .foregroundColor(color(for: beat))
-                    .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 8) {
+            // Wraps in a narrow window. The color is in the dot alone, so the words read on any theme.
+            FlowLayout(spacing: 14) {
+                ForEach(StoryBeat.allCases, id: \.self) { beat in
+                    HStack(spacing: 5) {
+                        Circle().fill(color(for: beat)).overlay(Circle().strokeBorder(.primary.opacity(0.35), lineWidth: 1)).frame(width: 8, height: 8)
+                        Text(beat.rawValue).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
             }
-            Spacer()
-            Text("Click a point, or Tab to one and press Space, to jump to it.").font(.caption2).foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+            Text("Click a point, or Tab to one and press Space, to open it in the outline.").font(.caption2).foregroundStyle(.secondary)
         }
     }
 

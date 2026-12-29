@@ -58,6 +58,7 @@ Optional sentence coloring highlights nouns, verbs, adjectives, adverbs, and pro
 | Return | Move past closing formatting marks and insert a newline |
 | ⌘\ | Leave formatting (same behavior as Tab) |
 | ⌃⌘S | Toggle the writing desk sidebar |
+| ⌃⌘1 / ⌃⌘2 | Draft / World (Fiction Projects) |
 | ⌃⌘L | Look up a character, place, or note (Fiction Projects) |
 | ⇧⌘F | Toggle paragraph focus |
 | ⌘F | Find in manuscript |

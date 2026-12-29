@@ -2,6 +2,19 @@
 
 All notable changes to Sable Markdown Writer are documented here. The app was originally called New Quill; it was rebranded to Sable Markdown Writer in 0.7.0. Entries are written by Claude Code.
 
+## Unreleased
+
+- **Draft and World.** A Fiction Project has two workspaces, one at a time, switched at the foot of the desk, from the View menu, or with ⌃⌘1 and ⌃⌘2. World lists everything outside Manuscript in five sections (`WorldContents`) and opens each file as a full page, with its portrait if it has one. The draft's editor is never taken down, so its caret, scroll, and undo are untouched; it is read-only while hidden. A World page is a `ParallelDocument` with its own undo, saved and closed on the way out, and it reopens at the same place. The sentence at the draft's caret (`DraftLine`) waits along the bottom as the way back. Words written in World aren't added to the session count or the daily record. New `check-workspaces.swift`.
+- **Files that aren't chapters open in World.** From the desk, a card, a highlighted name, or Find & Replace. If Draft has that file open, or a file from outside the project, Draft moves to the first chapter.
+- **The Story Timeline fills World's page** instead of opening in a sheet. ⌥⌘Y goes there from Draft.
+- **The Files tab left the desk inside a project.** The full list is in the ⋯ menu beside the project's name, as **Show All Files**, and so is the choice of headings under the open chapter.
+- **A World page picks up changes made elsewhere** (Find & Replace, another app) when nothing typed there is unsaved (`ParallelDocument.catchUpWithFile`).
+- **Rename File… offers the heading too.** A page that opens with a heading can take the new name there as well, which is the name World's list shows for a card. It is one step to undo on an open page; a page that isn't open is rewritten only if nothing else has changed it. The file is renamed first, so a name that is taken changes nothing.
+- **The File menu follows the page.** In World, **Rename…** renames the page on screen, and Move To…, Duplicate, Save As…, and Revert To wait for Draft, since they act on the window's document, the chapter (`WorldFileMenu`). The title bar's name is hidden there for the same reason. ⌘F reads **Find on This Page…**.
+- **The Story Timeline reads on any theme.** The key wraps in a narrow window, its colors are in the dots rather than the words, and the arc no longer runs through the labels.
+- **Fixed: VoiceOver couldn't open a match in Find & Replace.** The match was announced as a button but had no action.
+- **Fixed: the keyboard outline in the chapter list stayed behind** on the first chapter when you clicked another. It follows the click now, and the arrow keys carry on from there.
+
 ## 1.2.0
 
 A fireside theme, a page ruled like a notebook, and a page that stays where you left it when its look changes.

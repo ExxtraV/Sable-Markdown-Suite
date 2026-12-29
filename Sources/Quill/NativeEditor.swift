@@ -62,6 +62,8 @@ struct NativeEditor: NSViewRepresentable {
     /// The document whose saves must wait for typing to reach `text` (the window's document when nil).
     var editingDocument: NSDocument? = nil
     var saveAction: (() -> Void)? = nil
+    /// Takes the File menu's items for a page that isn't the window's document (nil leaves them with the window).
+    var pageMenu: NSObject? = nil
     var sidebarGesture: (() -> Void)? = nil
     /// Shared with the Reading Mode page shown in this editor's stead, so the two open at the same paragraph.
     var place: PagePlace? = nil
@@ -112,6 +114,7 @@ struct NativeEditor: NSViewRepresentable {
         editor.isContinuousSpellCheckingEnabled = spellCheckEnabled
         editor.isGrammarCheckingEnabled = spellCheckEnabled
         editor.saveAction = saveAction
+        editor.pageMenu = pageMenu
         (scroll as? WritingScrollView)?.sidebarGesture = sidebarGesture
         (scroll as? WritingScrollView)?.zoomKey = zoomKey
         let zoom = self.zoom ?? globalZoom
@@ -341,6 +344,7 @@ final class WritingTextView: NSTextView, PageHolding {
     var syntaxClasses = 0
     var colorVersion = 0
     var saveAction: (() -> Void)?
+    var pageMenu: NSObject?
     var themeName = "graphite"
     var bodyFontFamily = "Charter"
     var lineSpacingRatio = 0.28
@@ -776,6 +780,11 @@ final class WritingTextView: NSTextView, PageHolding {
         else { _ = nextResponder?.tryToPerform(#selector(saveDocument(_:)), with: sender) }
     }
 
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let pageMenu, pageMenu.responds(to: action) { return pageMenu }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
     /// The gradient depends on what is on screen, so it has to follow the scroll position.
     private func observeScrollingForFocus() {
         guard scrollObserver == nil, let clip = enclosingScrollView?.contentView else { return }
@@ -945,11 +954,13 @@ final class WritingTextView: NSTextView, PageHolding {
             let open = NSMenuItem(title: "Open “\(card.stem)”", action: #selector(openNamedFile(_:)), keyEquivalent: "")
             open.target = self
             open.representedObject = card.url
-            let show = NSMenuItem(title: "Show \(card.kind.title) Card", action: #selector(showNamedCard(_:)), keyEquivalent: "")
-            show.target = self
-            show.representedObject = card.url
             menu.insertItem(.separator(), at: 0)
-            menu.insertItem(show, at: 0)
+            if showNameCard != nil {
+                let show = NSMenuItem(title: "Show \(card.kind.title) Card", action: #selector(showNamedCard(_:)), keyEquivalent: "")
+                show.target = self
+                show.representedObject = card.url
+                menu.insertItem(show, at: 0)
+            }
             menu.insertItem(open, at: 0)
         }
         contextRange = currentSuggestions().first { NSLocationInRange(index, $0) }
@@ -992,6 +1003,17 @@ final class WritingTextView: NSTextView, PageHolding {
             .filter { $0.caseInsensitiveCompare(word) != .orderedSame }.joined(separator: ", ")
         UserDefaults.standard.set(reviewWords, forKey: "reviewWords")
         decorate()
+    }
+    /// Changes a passage for the writer (a heading renamed along with its file). It is one step to undo, and the caret
+    /// stays with its words.
+    func change(_ range: NSRange, to replacement: String) {
+        let length = (replacement as NSString).length
+        var selection = selectedRange()
+        if selection.location >= NSMaxRange(range) { selection.location += length - range.length }
+        else if NSMaxRange(selection) > range.location { selection = NSRange(location: range.location + length, length: 0) }
+        breakUndoCoalescing()
+        replace(range, with: replacement, selection: selection)
+        breakUndoCoalescing()
     }
     private func replace(_ range: NSRange, with replacement: String, selection: NSRange) {
         guard isEditable, shouldChangeText(in: range, replacementString: replacement) else { return }

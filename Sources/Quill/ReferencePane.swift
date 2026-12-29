@@ -144,6 +144,19 @@ private struct ParallelDocumentContent: View {
                 Spacer()
                 Button("Save") { document.saveParallel() }.font(.caption)
             }.padding(12)
+            ParallelNotices(document: document)
+        }
+        .whileInUse(whereaboutsPoll) { document.checkWhereabouts() }
+    }
+}
+
+/// What the writer has to know about a file open beside the draft or in World: that it is gone, or changed outside Sable,
+/// with the ways to settle it.
+struct ParallelNotices: View {
+    @ObservedObject var document: ParallelDocument
+
+    var body: some View {
+        VStack(spacing: 0) {
             if document.whereabouts != .inPlace {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(document.whereabouts == .inTrash
@@ -170,9 +183,9 @@ private struct ParallelDocumentContent: View {
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button("Keep Mine") { document.keepMine() }
-                            .help("Save the text in this pane. The version on disk goes to the Trash as a copy.")
+                            .help("Save the text here. The version on disk goes to the Trash as a copy.")
                         Button("Use Saved File") { document.useSavedFile() }
-                            .help("Load the version on disk. The text in this pane goes to the Trash as a copy.")
+                            .help("Load the version on disk. The text here goes to the Trash as a copy.")
                     }.font(.caption)
                 }
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -184,6 +197,5 @@ private struct ParallelDocumentContent: View {
                 Text("The other version is in the Trash as “\(kept.lastPathComponent)”.").font(.caption).foregroundStyle(.secondary).padding(12)
             }
         }
-        .whileInUse(whereaboutsPoll) { document.checkWhereabouts() }
     }
 }

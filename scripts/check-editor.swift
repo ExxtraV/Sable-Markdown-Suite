@@ -131,6 +131,28 @@ import QuillCore
         precondition(rgb(attr(.foregroundColor, lowerAt)) != rgb(WritingTextView.nameColor(.character)), "A lowercase single word isn't a name")
         precondition(named.nameRanges.count == 3, "Marren Vale, the Pier, and Vale: \(named.nameRanges.count)")
 
+        // A heading renamed along with its file: one undo step, and the caret stays with its words
+        do {
+            let page = WritingTextView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+            page.isRichText = false
+            page.string = "# Tam\n\nTam waited."
+            page.setSelectedRange(NSRange(location: 11, length: 6))
+            page.change(NSRange(location: 2, length: 3), to: "Old Tom")
+            precondition(page.string == "# Old Tom\n\nTam waited." && page.selectedRange() == NSRange(location: 15, length: 6), "Changed above the caret: \(page.string) \(page.selectedRange())")
+            page.setSelectedRange(NSRange(location: 1, length: 0))
+            page.change(NSRange(location: 2, length: 7), to: "Tam")
+            precondition(page.string == "# Tam\n\nTam waited." && page.selectedRange().location == 1, "Changed below the caret")
+        }
+
+        // A page that isn't the window's document takes the File menu's Rename… itself; any other editor leaves it alone
+        final class PageMenu: NSObject { @objc func renameDocument(_ sender: Any?) {} }
+        let pageMenu = PageMenu()
+        let renameItem = #selector(PageMenu.renameDocument(_:))
+        precondition(named.supplementalTarget(forAction: renameItem, sender: nil) as? NSObject !== pageMenu && !named.responds(to: renameItem), "The draft leaves Rename… with its window")
+        named.pageMenu = pageMenu
+        precondition(named.supplementalTarget(forAction: renameItem, sender: nil) as? NSObject === pageMenu, "A World page renames itself")
+        named.pageMenu = nil
+
         // Right-clicking a highlighted name offers to open its file or show its card; ordinary text doesn't
         let marrenCard = nameCard("Marren Vale", .character), pierCard = nameCard("The Pier", .location)
         named.nameCards = [marrenCard, pierCard]
