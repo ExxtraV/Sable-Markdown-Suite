@@ -21,8 +21,10 @@ final class WorldModel: ObservableObject {
     let commands = EditorCommands()
     /// What the File menu does while World is up.
     let fileMenu = WorldFileMenu()
-    /// The open page is being given a new name.
-    @Published var renaming = false
+    /// The page being given a new name.
+    @Published var renaming: RenameRequest?
+    /// Counts headings changed along with a file's name, so World's list reads them again.
+    @Published private(set) var headingsChanged = 0
     private var place = PagePlace()
     /// Where the writer was on each page they have had open.
     private var places: [String: PageAnchor] = [:]
@@ -34,7 +36,7 @@ final class WorldModel: ObservableObject {
     var onTimeline: Bool { if case .timeline? = page { return true } else { return false } }
 
     init() {
-        fileMenu.rename = { [weak self] in self?.renaming = true }
+        fileMenu.rename = { [weak self] in if let self, let url = self.url { self.askToRename(url) } }
         fileMenu.canRename = { [weak self] in self?.url != nil }
     }
 
@@ -124,10 +126,57 @@ final class WorldModel: ObservableObject {
         }
     }
 
+    // MARK: Rename
+
+    /// `headingToo` is false for a page that is open for editing in Draft, whose words aren't World's to change.
+    func askToRename(_ url: URL, headingToo: Bool = true) {
+        var text: String?
+        if headingToo {
+            if isOpen(url), let document { commands.flushText(); text = document.text }
+            else { text = try? String(contentsOf: url, encoding: .utf8) }
+        }
+        renaming = RenameRequest(url: url, text: text)
+    }
+
+    /// Renames the file, then, if asked, its heading. If the file can't be renamed the heading isn't touched.
+    func rename(_ url: URL, to name: String, heading: Bool, in browser: FolderBrowser, completion: @escaping (Error?) -> Void) {
+        let open = isOpen(url)
+        if open { commands.flushText() }
+        let target: URL
+        do { target = try browser.rename(BrowserEntry(url: url, isDirectory: false), to: name) } catch { return completion(error) }
+        guard heading else { return completion(nil) }
+        let title = target.deletingPathExtension().lastPathComponent
+        if open, let document, let editor = commands.editor {
+            if let range = WorldContents.headingRange(in: editor.string) { editor.change(range, to: title) }
+            commands.flushText()
+            return document.saveParallel { [weak self] error in
+                self?.headingsChanged += 1
+                completion(error)
+            }
+        }
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    let text = try SafeFile.readText(target)
+                    guard let range = WorldContents.headingRange(in: text) else { return }
+                    guard try SafeFile.replaceText(at: target, ifStill: text, with: (text as NSString).replacingCharacters(in: range, with: title)) else { throw HeadingRenameError() }
+                }.value
+                headingsChanged += 1
+                completion(nil)
+            } catch { completion(error) }
+        }
+    }
+
+    private func isOpen(_ url: URL) -> Bool { self.url?.standardizedFileURL.path == url.standardizedFileURL.path }
+
     func focusPage() {
         guard let editor = commands.editor else { return }
         editor.window?.makeFirstResponder(editor)
     }
+}
+
+struct HeadingRenameError: LocalizedError {
+    var errorDescription: String? { "The file was renamed, but its heading wasn’t, because something else changed the file at the same moment." }
 }
 
 /// The File menu's own items act on the window's document, which is the chapter hidden behind World. While World is up they
@@ -154,7 +203,7 @@ struct WorldPage<Paper: View>: View {
     let editor: (ParallelDocument) -> NativeEditor
     let open: (URL, NSRange) -> Void
     let back: () -> Void
-    let rename: (URL, String) -> Void
+    let rename: (_ url: URL, _ name: String, _ heading: Bool) -> Void
     @State private var newName = ""
     @AppStorage("writingTheme") private var themeName = "graphite"
 
@@ -180,12 +229,22 @@ struct WorldPage<Paper: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("World")
         .onChange(of: world.renaming) { _, asking in
-            if asking { newName = world.url?.deletingPathExtension().lastPathComponent ?? "" }
+            if let asking { newName = asking.name }
         }
-        .alert("Rename File", isPresented: $world.renaming) {
+        .alert("Rename File", isPresented: Binding(get: { world.renaming != nil }, set: { if !$0 { world.renaming = nil } }), presenting: world.renaming) { request in
             TextField("Name", text: $newName)
-            Button("Rename") { if let url = world.url { rename(url, newName) } }
+            if request.heading == nil {
+                Button("Rename") { rename(request.url, newName, false) }
+            } else if request.headingMatches {
+                Button("Rename File and Heading") { rename(request.url, newName, true) }
+                Button("Rename File Only") { rename(request.url, newName, false) }
+            } else {
+                Button("Rename File Only") { rename(request.url, newName, false) }
+                Button("Rename File and Heading") { rename(request.url, newName, true) }
+            }
             Button("Cancel", role: .cancel) {}
+        } message: { request in
+            if let heading = request.heading { Text("The heading on this page is “\(heading)”.") }
         }
     }
 

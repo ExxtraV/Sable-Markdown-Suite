@@ -1004,6 +1004,17 @@ final class WritingTextView: NSTextView, PageHolding {
         UserDefaults.standard.set(reviewWords, forKey: "reviewWords")
         decorate()
     }
+    /// Changes a passage for the writer (a heading renamed along with its file). It is one step to undo, and the caret
+    /// stays with its words.
+    func change(_ range: NSRange, to replacement: String) {
+        let length = (replacement as NSString).length
+        var selection = selectedRange()
+        if selection.location >= NSMaxRange(range) { selection.location += length - range.length }
+        else if NSMaxRange(selection) > range.location { selection = NSRange(location: range.location + length, length: 0) }
+        breakUndoCoalescing()
+        replace(range, with: replacement, selection: selection)
+        breakUndoCoalescing()
+    }
     private func replace(_ range: NSRange, with replacement: String, selection: NSRange) {
         guard isEditable, shouldChangeText(in: range, replacementString: replacement) else { return }
         listEdit = NSRange(location: range.location, length: (replacement as NSString).length)

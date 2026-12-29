@@ -9,6 +9,7 @@ All notable changes to Sable Markdown Writer are documented here. The app was or
 - **The Story Timeline fills World's page** instead of opening in a sheet. ⌥⌘Y goes there from Draft.
 - **The Files tab left the desk inside a project.** The full list is in the ⋯ menu beside the project's name, as **Show All Files**, and so is the choice of headings under the open chapter.
 - **A World page picks up changes made elsewhere** (Find & Replace, another app) when nothing typed there is unsaved (`ParallelDocument.catchUpWithFile`).
+- **Rename File… offers the heading too.** A page that opens with a heading can take the new name there as well, which is the name World's list shows for a card. It is one step to undo on an open page; a page that isn't open is rewritten only if nothing else has changed it. The file is renamed first, so a name that is taken changes nothing.
 - **The File menu follows the page.** In World, **Rename…** renames the page on screen, and Move To…, Duplicate, Save As…, and Revert To wait for Draft, since they act on the window's document, the chapter (`WorldFileMenu`). The title bar's name is hidden there for the same reason. ⌘F reads **Find on This Page…**.
 - **The Story Timeline reads on any theme.** The key wraps in a narrow window, its colors are in the dots rather than the words, and the arc no longer runs through the labels.
 - **Fixed: VoiceOver couldn't open a match in Find & Replace.** The match was announced as a button but had no action.

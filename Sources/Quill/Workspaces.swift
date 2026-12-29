@@ -67,6 +67,26 @@ enum WorldContents {
         }
     }
 
+    /// The words of the heading a page opens with, which is a card's name in World's list. Nil when it opens with anything else.
+    static func headingRange(in text: String) -> NSRange? {
+        let ns = text as NSString
+        var location = bodyStart(of: text)
+        while location < ns.length {
+            var end = 0, contentsEnd = 0
+            ns.getLineStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+            let line = ns.substring(with: NSRange(location: location, length: contentsEnd - location))
+            let words = line.trimmingCharacters(in: .whitespaces)
+            guard words.isEmpty else {
+                let title = line.hasPrefix("# ") ? words.dropFirst(2).trimmingCharacters(in: .whitespaces) : ""
+                guard !title.isEmpty else { return nil }
+                let found = (line as NSString).range(of: title, options: .backwards)
+                return NSRange(location: location + found.location, length: found.length)
+            }
+            location = end
+        }
+        return nil
+    }
+
     /// Where the caret goes on a page opened for the first time: past the details between the `---` lines at the top.
     static func bodyStart(of text: String) -> Int {
         let ns = text as NSString
@@ -88,6 +108,22 @@ enum WorldContents {
         }
         return 0
     }
+}
+
+/// A World page about to get a new file name, and maybe a new heading to match.
+struct RenameRequest: Equatable, Sendable {
+    let url: URL
+    let name: String
+    /// What the page's heading says now. Nil when it has none, or it can't be changed from World.
+    let heading: String?
+
+    init(url: URL, text: String?) {
+        self.url = url
+        name = url.deletingPathExtension().lastPathComponent
+        heading = text.flatMap { text in WorldContents.headingRange(in: text).map { (text as NSString).substring(with: $0) } }
+    }
+    /// The heading and the file say the same thing, so one is hardly ever renamed without the other.
+    var headingMatches: Bool { heading?.localizedCaseInsensitiveCompare(name) == .orderedSame }
 }
 
 /// The sentence the writer was on when they left the draft, shown in World as the way back to it.

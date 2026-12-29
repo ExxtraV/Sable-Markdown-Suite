@@ -615,8 +615,11 @@ struct WritingView: View {
                              return editor
                          },
                          open: { openInWorld($0, at: $1) }, back: { goToDraft() },
-                         rename: { url, name in
-                             do { try browser.rename(BrowserEntry(url: url, isDirectory: false), to: name) } catch { errorMessage = error.localizedDescription }
+                         rename: { url, name, heading in
+                             world.rename(url, to: name, heading: heading, in: browser) { failure in
+                                 // After the box that asked has gone, so this one isn't swallowed by it.
+                                 if let failure { DispatchQueue.main.async { errorMessage = failure.localizedDescription } }
+                             }
                          })
             .padding(.top, edge == .top ? reserve : 0)
             .padding(.leading, edge == .left ? reserve : 0)

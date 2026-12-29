@@ -52,7 +52,6 @@ struct WorldDesk: View {
     let openTimeline: () -> Void
     @StateObject private var list = WorldList()
     @State private var adding: WorldSection?
-    @State private var renaming: WorldEntry?
     @State private var name = ""
     @State private var asking = false
     @State private var problem: String?
@@ -78,15 +77,16 @@ struct WorldDesk: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("World desk")
-        .alert(renaming == nil ? (adding?.addTitle ?? "") : "Rename File", isPresented: $asking) {
+        .alert(adding?.addTitle ?? "", isPresented: $asking) {
             TextField(adding?.item?.prompt ?? "Name", text: $name)
-            Button(renaming == nil ? "Add" : "Rename", action: saveName)
+            Button("Add", action: saveName)
             Button("Cancel", role: .cancel) {}
         }
         .onAppear { list.reload(project) }
         .onChange(of: project) { _, project in list.reload(project) }
         // A rename from the File menu, or a move made anywhere else in Sable, shows at once.
         .onChange(of: browser.movesMade) { _, _ in list.reload(project) }
+        .onChange(of: world.headingsChanged) { _, _ in list.reload(project) }
         .whileInUse(poll) { list.reload(project) }
     }
 
@@ -142,12 +142,7 @@ struct WorldDesk: View {
     }
 
     @ViewBuilder private func menu(_ entry: WorldEntry) -> some View {
-        Button("Rename File…") {
-            adding = nil
-            renaming = entry
-            name = entry.url.deletingPathExtension().lastPathComponent
-            asking = true
-        }
+        Button("Rename File…") { world.askToRename(entry.url, headingToo: draftURL?.standardizedFileURL != entry.url.standardizedFileURL) }
         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
         Divider()
         Button("Move to Trash") { trash(entry) }
@@ -166,7 +161,6 @@ struct WorldDesk: View {
     // MARK: Actions
 
     private func ask(toAdd section: WorldSection) {
-        renaming = nil
         adding = section
         name = ""
         asking = true
@@ -180,9 +174,7 @@ struct WorldDesk: View {
 
     private func saveName() {
         attempt {
-            if let entry = renaming {
-                try browser.rename(BrowserEntry(url: entry.url, isDirectory: false), to: name)
-            } else if let item = adding?.item {
+            if let item = adding?.item {
                 open(try browser.createProjectItem(item, named: name), false)
             } else if let folderName = adding?.folderName {
                 let folder = project.appendingPathComponent(folderName, isDirectory: true)

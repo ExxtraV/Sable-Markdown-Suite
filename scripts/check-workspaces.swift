@@ -46,6 +46,16 @@ import Foundation
         }
         precondition(WorldContents.bodyStart(of: "---\nnever closed\n") == 0, "An unfinished block is ordinary text")
 
+        // The heading that is renamed along with a file
+        func heading(_ text: String) -> String? { WorldContents.headingRange(in: text).map { (text as NSString).substring(with: $0) } }
+        precondition(heading(card) == "Mara" && heading("\n\n#  Old Tam  \nBody") == "Old Tam" && heading("# # Hash") == "# Hash", "The words of the heading, without its mark")
+        precondition(heading("Body\n# Later\n") == nil && heading("## Smaller\n") == nil && heading("#\n") == nil && heading("") == nil, "Only a heading the page opens with")
+        let emoji = "---\ntype: character\n---\n# 🦊 Fox\n\nFox.\n"
+        precondition((emoji as NSString).replacingCharacters(in: WorldContents.headingRange(in: emoji)!, with: "Wren") == "---\ntype: character\n---\n# Wren\n\nFox.\n", "Nothing but the heading changes")
+        let tam = URL(fileURLWithPath: "/p/Characters/Old Tam.md")
+        precondition(RenameRequest(url: tam, text: "# old tam\n").headingMatches && !RenameRequest(url: tam, text: "# Tam\n").headingMatches)
+        precondition(RenameRequest(url: tam, text: "Tam.\n").heading == nil && RenameRequest(url: tam, text: nil).heading == nil && RenameRequest(url: tam, text: nil).name == "Old Tam", "Nothing to offer without a heading")
+
         // The line that waits at the bottom of World
         let draft = "---\ncharacters: Mara\n---\n\n# The Pier\n\nThe bell rang twice. Mara *never* looked up. The tide did.\n\n"
         func at(_ words: String) -> Int { let range = (draft as NSString).range(of: words); return range.location + range.length }
@@ -60,6 +70,6 @@ import Foundation
         let shown = DraftLine.text(in: long, at: 200) ?? ""
         precondition(shown.hasPrefix("…word") && shown.hasSuffix("word60.") && shown.count <= DraftLine.limit + 1, "A long sentence keeps its end: \(shown)")
 
-        print("Passed: what World lists and where, where the caret starts, and the line that leads back to the draft.")
+        print("Passed: what World lists and where, where the caret starts, the heading renamed with a file, and the line that leads back to the draft.")
     }
 }
