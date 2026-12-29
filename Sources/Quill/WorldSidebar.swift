@@ -4,7 +4,7 @@ import QuillCore
 
 /// The writing desk deliberately stays small: one thing at a time. Files and the outline
 /// live on separate tabs, so a long file list never buries your headings. A Fiction Project opens on its Manuscript:
-/// only the chapters, with the open one's headings beneath it, so cards and notes stay off the desk until they're wanted.
+/// only the chapters, with the open one's headings beneath it. Everything else in the project is in World (WorldDesk).
 struct WritingSidebar: View {
     /// The open document, compared by revision (see LiveText).
     let text: LiveText
@@ -40,7 +40,8 @@ struct WritingSidebar: View {
     }
     private enum Section: String { case files, outline, manuscript, recent }
     @AppStorage(RecentFiles.enabledKey) private var showRecent = false
-    /// Manuscript is a tab only inside a Fiction Project; Recent only when it has been turned on.
+    /// Inside a Fiction Project the desk is the Manuscript. Files is a step away, in the project's ⋯ menu, and has its own
+    /// way back; Recent is there only when it has been turned on.
     private var section: Section {
         if inProject { return projectTab == "files" ? .files : (projectTab == "recent" && showRecent ? .recent : .manuscript) }
         if folderTab == "recent", showRecent { return .recent }
@@ -80,11 +81,11 @@ struct WritingSidebar: View {
         }
     }
 
-    /// The tabs this desk has right now. Inside a Fiction Project the Manuscript takes the outline's place, since it shows
-    /// the open chapter's headings; Recent is there only when turned on.
+    /// The tabs this desk has right now. Inside a Fiction Project there is only the Manuscript, which shows the open
+    /// chapter's headings too, so there are no tabs at all unless Recent is turned on.
     private var tabs: [(section: Section, title: String, icon: String)] {
         var list: [(Section, String, String)] = inProject
-            ? [(.manuscript, "Manuscript", "books.vertical"), (.files, "Files", "doc.text")]
+            ? [(.manuscript, "Manuscript", "books.vertical")]
             : [(.files, "Files", "doc.text"), (.outline, outlineName, "list.bullet")]
         if showRecent { list.append((.recent, "Recent", "clock")) }
         return list
@@ -108,21 +109,38 @@ struct WritingSidebar: View {
         }
     }
 
+    /// The way out of the project's full file list.
+    private var backToChapters: some View {
+        Button { projectTab = "manuscript" } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
+                Text("Chapters").font(.system(size: 12, weight: .medium))
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Back to your chapters").accessibilityLabel("Back to your chapters")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                tabStrip
-                if section != .recent {
-                    Button {
-                        if showingFiles { showViewOptions.toggle() } else { showOutlineOptions.toggle() }
-                    } label: { Image(systemName: "slider.horizontal.3").frame(width: 24, height: 24) }
-                        .buttonStyle(.plain).help(showingFiles ? "Sort, layout, and color labels" : (inProject ? "Choose which headings show under the open chapter" : "Name and filter your outline"))
-                        .accessibilityLabel(showingFiles ? "File list options" : "Outline options")
-                        .accessibilityHint(showingFiles ? "Opens sorting, layout, and color label choices" : "Opens the outline's name and heading filter")
-                        .popover(isPresented: $showViewOptions, arrowEdge: .bottom) { SidebarOptions().environmentObject(browser) }
-                        .popover(isPresented: $showOutlineOptions, arrowEdge: .bottom) { OutlineControls(names: !inProject) }
-                }
-            }.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
+            if inProject, section == .manuscript, tabs.count == 1 {
+                Color.clear.frame(height: 12)
+            } else {
+                HStack(spacing: 10) {
+                    if inProject, showingFiles { backToChapters } else { tabStrip }
+                    if section != .recent, !(inProject && section == .manuscript) {
+                        Button {
+                            if showingFiles { showViewOptions.toggle() } else { showOutlineOptions.toggle() }
+                        } label: { Image(systemName: "slider.horizontal.3").frame(width: 24, height: 24) }
+                            .buttonStyle(.plain).help(showingFiles ? "Sort, layout, and color labels" : "Name and filter your outline")
+                            .accessibilityLabel(showingFiles ? "File list options" : "Outline options")
+                            .accessibilityHint(showingFiles ? "Opens sorting, layout, and color label choices" : "Opens the outline's name and heading filter")
+                            .popover(isPresented: $showViewOptions, arrowEdge: .bottom) { SidebarOptions().environmentObject(browser) }
+                            .popover(isPresented: $showOutlineOptions, arrowEdge: .bottom) { OutlineControls() }
+                    }
+                }.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
+            }
 
             // The Manuscript keeps its search behind a button beside the project's name.
             if section != .manuscript {
@@ -144,7 +162,7 @@ struct WritingSidebar: View {
                             }
                         case .outline: outline
                         case .recent: RecentTab(currentURL: currentURL, search: search, switchFile: switchFile)
-                        case .manuscript: ManuscriptTab(currentURL: currentURL, liveText: text, search: $search, switchFile: switchFile, jump: { commands.jump(to: $0) })
+                        case .manuscript: ManuscriptTab(currentURL: currentURL, liveText: text, search: $search, switchFile: switchFile, jump: { commands.jump(to: $0) }, showFiles: { projectTab = "files" })
                         }
                     }.padding(.horizontal, 12).padding(.bottom, 16)
                 }
@@ -281,10 +299,12 @@ private struct ManuscriptTab: View {
     @Binding var search: String
     let switchFile: (URL) -> Void
     let jump: (NSRange) -> Void
+    let showFiles: () -> Void
     @StateObject private var model = ManuscriptModel()
     @AppStorage("outlineLevel") private var outlineLevel = 0
     @State private var searching = false
     @State private var showGoal = false
+    @State private var showHeadings = false
     @State private var goalText = ""
     @State private var targeted: String?
     /// The chapter or act the arrow keys are on.
@@ -454,11 +474,15 @@ private struct ManuscriptTab: View {
                 .accessibilityLabel(searching ? "Close chapter search" : "Search chapters")
                 Menu {
                     Button(goal == nil ? "Set Word Goal…" : "Change Word Goal…", action: editGoal)
+                    Button("Headings Under the Open Chapter…") { showHeadings = true }
+                    Divider()
+                    Button("Show All Files", action: showFiles)
                     if let projectURL = browser.projectURL {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([projectURL]) }
                     }
                 } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Project options")
+                .popover(isPresented: $showHeadings, arrowEdge: .bottom) { OutlineControls(names: false) }
             }
             Button(action: editGoal) { Text(progress).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary) }
                 .buttonStyle(.plain).help(goal == nil ? "Set a word goal" : "Change the word goal")

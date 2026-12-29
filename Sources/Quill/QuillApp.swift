@@ -193,7 +193,14 @@ struct WritingView: View {
     @State private var exportSource: ExportSource?
     @State private var findRequest: FindRequest?
     @State private var revisionsRequest: RevisionsRequest?
-    @State private var showStoryTimeline = false
+    /// The World workspace. The draft stays open behind it.
+    @StateObject private var world = WorldModel()
+    /// What to do in World once the reference pane has saved and closed.
+    @State private var pendingWorld: (() -> Void)?
+    /// The reference pane's file, to bring back with the draft.
+    @State private var paneTrail: FileTrail?
+    /// Draft is moving to a chapter so World can have the page Draft was showing. That isn't a reason to leave World.
+    @State private var settingDraftAside = false
     @State private var lookingUp = false
     @AppStorage("autoSnapshots") private var autoSnapshots = true
     @State private var importMessage: String?
@@ -227,6 +234,9 @@ struct WritingView: View {
     private var deskWidth: Double { min(420, max(240, sidebarWidth)) }
     /// Whether the writing desk is out. The lightweight editor has no desk.
     private var deskShown: Bool { sidebar && !Edition.isLight }
+    private var inWorld: Bool { world.showing && browser.projectURL != nil }
+    /// The editor the writer is looking at.
+    private var activeCommands: EditorCommands { inWorld ? world.commands : commands }
     private var colorScheme: ColorScheme? { WritingTheme.named(themeName).dark ? .dark : .light }
 
     var body: some View {
@@ -268,18 +278,29 @@ struct WritingView: View {
                 writingDesk.frame(width: deskWidth).overlay(alignment: .trailing) { sidebarResizeHandle }
                 Divider()
             }
-            .modifier(QuietWhileTyping(typing: commands.typing, enabled: deskShown && deskFades && !reading))
+            .modifier(QuietWhileTyping(typing: activeCommands.typing, enabled: deskShown && deskFades && (!reading || inWorld)))
             .offset(x: deskShown ? 0 : -(deskWidth + 1))
             .frame(width: deskShown ? deskWidth + 1 : 0, alignment: .leading)
             .clipped()
             .allowsHitTesting(deskShown)
             .accessibilityHidden(!deskShown)
-            HSplitView {
-                editorPanel.frame(minWidth: 420)
-                parallelPane
+            ZStack {
+                // Never taken down: the chapter's caret, scroll, and undo wait here while World is up.
+                HSplitView {
+                    editorPanel.frame(minWidth: 420)
+                    parallelPane
+                }
+                .opacity(inWorld ? 0 : 1).allowsHitTesting(!inWorld).accessibilityHidden(inWorld)
+                if inWorld, let project = browser.projectURL { worldPanel(project) }
             }
         }
         .quietAnimation(.smooth(duration: 0.3), value: deskShown)
+        .onChange(of: inWorld) { _, value in
+            Announce.say(value ? "World" : "Draft")
+            guard !value, !reading, let editor = commands.editor else { return }
+            DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
+        }
+        .onDisappear { world.putAway { _ in } }
         .sheet(isPresented: $offeringDefault) {
             // Counted as asked only once it is on screen, so a window that closes first doesn't use up the question.
             DefaultAppOffer(close: { offeringDefault = false }).onAppear { askedToBeDefault = true }
@@ -315,12 +336,27 @@ struct WritingView: View {
     }
 
     private var writingDesk: some View {
+        VStack(spacing: 0) {
+            if inWorld, let project = browser.projectURL {
+                WorldDesk(world: world, project: project, draftURL: activeURL, open: { openInWorld($0, atEnd: $1) }, openTimeline: startStoryTimeline)
+            } else {
+                draftDesk
+            }
+            if browser.projectURL != nil {
+                Divider()
+                WorkspaceSwitch(inWorld: inWorld) { $0 ? goToWorld() : goToDraft() }
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var draftDesk: some View {
         WritingSidebar(
             text: commands.liveText(document.text),
             commands: commands,
             chooseFolder: { choosingFolder = true },
             currentURL: activeURL,
-            switchFile: switchPrimaryDocument,
+            switchFile: openFile,
             showParallel: showParallelDocument,
             parallelURL: parallelURL,
             showCard: showCard,
@@ -366,7 +402,7 @@ struct WritingView: View {
 
     private var writingActions: WritingActions {
         WritingActions(
-            reading: { reading.toggle() },
+            reading: { if !inWorld { reading.toggle() } },
             focus: { focus.toggle() },
             style: { showStyle = true },
             sentences: { openWindow(id: "sentence-options") },
@@ -381,14 +417,17 @@ struct WritingView: View {
             saveSnapshot: { startRevisions(saving: true) },
             storyTimeline: startStoryTimeline,
             lookUp: { if lookingUp { endLookUp() } else { lookingUp = browser.projectURL != nil } },
-            customizeToolbar: { showToolbarCustomizer = true }
+            customizeToolbar: { showToolbarCustomizer = true },
+            inWorld: inWorld,
+            goToDraft: { goToDraft() },
+            goToWorld: { goToWorld() }
         )
     }
 
     private var cardDock: some View {
         CardDock(cards: $openCards, reservedCorner: reservedSceneCorner, dimIdleCards: focus && !reading, writingRoot: browser.root, activeURL: activeURL, liveText: commands.liveText(document.text),
                  onEditBeside: showParallelDocument,
-                 onOpenInEditor: switchPrimaryDocument,
+                 onOpenInEditor: openFile,
                  onSetField: setCardField,
                  onProblem: { errorMessage = $0 })
     }
@@ -489,16 +528,101 @@ struct WritingView: View {
             importMessage = "The Story Timeline reads the Outline folder of a Fiction Project. Open one first, or create one from File → New Fiction Project."
             return
         }
-        showStoryTimeline = true
+        goToWorld { world.openTimeline { errorMessage = $0?.localizedDescription } }
     }
 
-    private func openStoryTimelinePoint(_ url: URL, _ range: NSRange) {
-        showStoryTimeline = false
-        jumpTo(url, range)
+    // MARK: Draft and World
+
+    /// The page World opens on is the one the writer left there, unless `then` opens another.
+    private func goToWorld(then open: (() -> Void)? = nil) {
+        guard !Edition.isLight, let project = browser.projectURL else { return }
+        settingDraftAside = false
+        if inWorld { open?(); return }
+        commands.flushText()
+        lookingUp = false
+        let enter = {
+            world.enter(project, draft: commands, resuming: open == nil) { errorMessage = $0?.localizedDescription }
+            open?()
+        }
+        paneTrail = parallelTrail
+        if parallelURL == nil { return enter() }
+        // The pane saves and closes first, so one file is never open for editing in two places.
+        pendingWorld = enter
+        pendingSwitchURL = nil
+        pendingParallelURL = nil
+        closeParallelRequest = UUID()
     }
 
-    /// Switches to `url` if it isn't already open, then moves the caret to `range` and shows it.
+    private func goToDraft(restoringPane: Bool = true) {
+        settingDraftAside = false
+        guard world.showing else { return }
+        lookingUp = false
+        world.leave { failure in
+            if let failure { errorMessage = "The page in World couldn’t be saved, so it is still open there. \(failure.localizedDescription)" }
+            guard restoringPane, var pane = paneTrail else { return }
+            _ = pane.follow()
+            paneTrail = nil
+            if FileManager.default.fileExists(atPath: pane.url.path) { showParallelDocument(pane.url) }
+        }
+    }
+
+    /// Chapters, and files outside the project, open in Draft. Everything else in the project opens in World.
+    private func openFile(_ url: URL) {
+        if !Edition.isLight, browser.isInProject(url), browser.chapterPath(of: url) == nil {
+            openInWorld(url)
+        } else {
+            goToDraft(restoringPane: false)
+            switchPrimaryDocument(to: url)
+        }
+    }
+
+    private func openInWorld(_ url: URL, at range: NSRange? = nil, atEnd: Bool = false) {
+        let show = {
+            goToWorld { world.open(url, at: range, atEnd: atEnd, host: commands.editor?.window) { errorMessage = $0?.localizedDescription } }
+        }
+        // One file is never open for editing twice. If Draft has this very page, or a file from outside the project,
+        // Draft goes to the first chapter.
+        guard activeURL?.standardizedFileURL.path == url.standardizedFileURL.path || !browser.isInProject(activeURL) else { return show() }
+        guard let manuscript = browser.manuscriptURL,
+              let chapter = ManuscriptStats.paths(in: manuscript, order: browser.project?.chapterOrder).first(where: ManuscriptStats.isChapterFile) else {
+            // No chapter to go to: open it on the page there is.
+            goToDraft(restoringPane: false)
+            return switchPrimaryDocument(to: url)
+        }
+        settingDraftAside = true
+        commands.flushText()
+        commands.switchTo(manuscript.appendingPathComponent(chapter)) { error in
+            settingDraftAside = false
+            if let error { errorMessage = error.localizedDescription } else { show() }
+        }
+    }
+
+    private func worldPanel(_ project: URL) -> some View {
+        let edge = toolbarEdge
+        let reserve: CGFloat = (effectiveAutoHide || !toolbarEnabled) ? 0 : 68
+        return WorldPage(world: world, project: project, paper: paper,
+                         editor: { page in
+                             var editor = pageEditor(Binding(get: { page.text }, set: { page.edit($0) }), world.commands)
+                             editor.documentUndoManager = page.undoManager
+                             editor.editingDocument = page
+                             editor.saveAction = { page.saveParallel() }
+                             editor.place = world.place
+                             return editor
+                         },
+                         open: { openInWorld($0, at: $1) }, back: { goToDraft() })
+            .padding(.top, edge == .top ? reserve : 0)
+            .padding(.leading, edge == .left ? reserve : 0)
+            .padding(.trailing, edge == .right ? reserve : 0)
+            .overlay { hoverToolbar.accessibilitySortPriority(3) }
+            .overlay { lookUpLayer.accessibilitySortPriority(4) }
+    }
+
+    /// Goes to `url`, in whichever workspace it belongs to, then moves the caret to `range` and shows it.
     private func jumpTo(_ url: URL, _ range: NSRange) {
+        if url.standardizedFileURL != activeURL?.standardizedFileURL, browser.isInProject(url), browser.chapterPath(of: url) == nil {
+            return openInWorld(url, at: range)
+        }
+        goToDraft(restoringPane: false)
         if url.standardizedFileURL == activeURL?.standardizedFileURL {
             commands.jump(to: range)
         } else {
@@ -558,6 +682,11 @@ struct WritingView: View {
     }
 
     private func startDocumentExport() {
+        if inWorld, let page = world.document {
+            world.commands.flushText()
+            exportSource = .document(title: page.fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled", markdown: page.text, url: page.fileURL)
+            return
+        }
         let name = activeURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
         commands.flushText()
         exportSource = .document(title: name, markdown: document.text, url: activeURL)
@@ -581,17 +710,17 @@ struct WritingView: View {
         withQuietAnimation { openCards.append(OpenCard(url: url, corner: corner)) }
     }
 
-    /// The look-up box, over the page until a card is chosen or it is put away.
+    /// The look-up box, over the page until a card is chosen or it is put away. In World the page itself opens.
     @ViewBuilder private var lookUpLayer: some View {
         if lookingUp, let project = browser.projectURL {
-            LookUpPanel(project: project, cards: cardIndex.cards, show: { endLookUp(); showCard($0) }, close: endLookUp)
+            LookUpPanel(project: project, cards: cardIndex.cards, show: { url in endLookUp(); if inWorld { openInWorld(url) } else { showCard(url) } }, close: endLookUp)
         }
     }
 
     /// Puts the look-up box away and the keyboard back on the page, at the same word.
     private func endLookUp() {
         lookingUp = false
-        if let editor = commands.editor { DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) } }
+        if let editor = activeCommands.editor { DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) } }
     }
 
     /// Edits one front-matter field. When the card's file is the open document the change goes through the
@@ -651,14 +780,14 @@ struct WritingView: View {
 
     /// One toolbar button, wired to what it does.
     @ViewBuilder private func toolButton(_ tool: ToolbarTool) -> some View {
-        let format: (Selector) -> () -> Void = { selector in { commands.format(selector) } }
+        let format: (Selector) -> () -> Void = { selector in { activeCommands.format(selector) } }
         BarButton(icon: toolIcon(tool), label: toolLabel(tool), detail: tool.detail, shortcut: tool.shortcut, active: toolActive(tool),
                   toggles: ToolbarLayout.switches.contains(tool.id), action: toolAction(tool.id, format))
-            .disabled(tool.editsText && reading)
+            .disabled(inWorld ? ["reading", "tag"].contains(tool.id) : tool.editsText && reading)
     }
 
-    private func toolIcon(_ tool: ToolbarTool) -> String { tool.id == "reading" && reading ? "pencil" : tool.icon }
-    private func toolLabel(_ tool: ToolbarTool) -> String { tool.id == "reading" && reading ? "Edit" : tool.title }
+    private func toolIcon(_ tool: ToolbarTool) -> String { tool.id == "reading" && reading && !inWorld ? "pencil" : tool.icon }
+    private func toolLabel(_ tool: ToolbarTool) -> String { tool.id == "reading" && reading && !inWorld ? "Edit" : tool.title }
     private func toolActive(_ tool: ToolbarTool) -> Bool {
         switch tool.id {
         case "desk": return sidebar
@@ -749,6 +878,8 @@ struct WritingView: View {
         let binding = $document
         commands.loadText = { [commands] text, url in
             commands.flushText()
+            // A chapter opened from anywhere else (Finder, the File menu, another project) is a reason to be in Draft.
+            if world.showing, !settingDraftAside { goToDraft(restoringPane: false) }
             bankedWords = sessionWords
             binding.wrappedValue.text = text
             startingWords = Prose.wordCount(text)
@@ -869,6 +1000,7 @@ struct WritingView: View {
         if parallelURL != nil {
             pendingSwitchURL = url
             pendingParallelURL = nil
+            pendingWorld = nil
             closeParallelRequest = UUID()
         } else {
             commands.switchTo(url) { errorMessage = $0?.localizedDescription }
@@ -886,6 +1018,7 @@ struct WritingView: View {
             parallelURL = url
         } else {
             pendingSwitchURL = nil
+            pendingWorld = nil
             pendingParallelURL = url
             closeParallelRequest = UUID()
         }
@@ -904,6 +1037,10 @@ struct WritingView: View {
             parallelURL = next
             return
         }
+        if let enter = pendingWorld {
+            pendingWorld = nil
+            return enter()
+        }
         guard let target = pendingSwitchURL else { return }
         pendingSwitchURL = nil
         commands.switchTo(target) { errorMessage = $0?.localizedDescription }
@@ -920,9 +1057,12 @@ struct WritingView: View {
             .padding(.trailing, edge == .right ? reserve : 0)
             .accessibilitySortPriority(2)
             .overlay { if !Edition.isLight { cardDock.accessibilitySortPriority(1) } }
-            .overlay { hoverToolbar.accessibilitySortPriority(3) }
-            .overlay { lookUpLayer.accessibilitySortPriority(4) }
-            .onChange(of: browser.projectURL) { _, _ in lookingUp = false }
+            .overlay { if !inWorld { hoverToolbar.accessibilitySortPriority(3) } }
+            .overlay { if !inWorld { lookUpLayer.accessibilitySortPriority(4) } }
+            .onChange(of: browser.projectURL) { _, project in
+                lookingUp = false
+                if world.showing, world.project != project { goToDraft(restoringPane: false) }
+            }
             .sheet(item: $exportSource) { source in ExportSheet(source: source, close: { exportSource = nil }) }
             .sheet(item: $findRequest) { request in
                 FindReplaceSheet(request: request,
@@ -940,11 +1080,6 @@ struct WritingView: View {
             .sheet(item: $scrivenerImport) { request in
                 ScrivenerImportSheet(request: request, writingFolder: browser.writingFolder, finished: { project in scrivenerImport = nil; openImported(project) }, close: { scrivenerImport = nil })
             }
-            .sheet(isPresented: $showStoryTimeline) {
-                if let project = browser.projectURL {
-                    StoryTimelineWindow(project: project, open: openStoryTimelinePoint, close: { showStoryTimeline = false })
-                }
-            }
             .task(id: browser.projectURL) { await takeDailySnapshot() }
             .onChange(of: browser.projectURL, initial: true) { _, project in
                 // Entering a project, by any road, is what makes it recent. The sample that ships with Sable isn't the writer's.
@@ -959,28 +1094,50 @@ struct WritingView: View {
             .quietAnimation(.smooth(duration: 0.3), value: edge)
     }
 
+    /// The page, its edge shading, and any particles sit behind the text, so the words are never darkened.
+    @ViewBuilder private var paper: some View {
+        if wantsPaperBehindText {
+            let theme = WritingTheme.named(themeName)
+            Color(nsColor: theme.background)
+            if showsParticles, let haze = theme.haze { NebulaHaze(colors: haze, opacity: theme.hazeOpacity) }
+            if shadedPage, let edge = theme.edgeColor { VignetteOverlay(color: edge, strength: edgeStrength) }
+            if showsParticles, let glow = theme.glow { HearthGlow(color: glow, opacity: theme.glowOpacity) }
+            if showsParticles { ParticleField(colors: theme.particleColors, count: theme.particleCount, drift: theme.particleDrift, bokeh: theme.particleBokeh) }
+        }
+    }
+
+    /// An editor with the writer's own look, for a page in either workspace. Prose suggestions are for the draft alone.
+    private func pageEditor(_ text: Binding<String>, _ commands: EditorCommands) -> NativeEditor {
+        let kinds = CardKind.allCases.filter { ($0 == .character && nameCharacters) || ($0 == .location && nameLocations) || ($0 == .lore && nameLore) }
+        let names = !Edition.isLight && nameHighlights && browser.projectURL != nil
+        return NativeEditor(text: text, review: false, words: words, fontSize: fontSize,
+                            pageWidth: pageWidth, commands: commands, fontFamily: fontFamily,
+                            lineSpacing: lineSpacing, notebook: notebook, focusParagraph: focus, focusGradient: focusStyle == "gradient", syntaxClasses: syntaxClasses,
+                            colorVersion: colorVersion, spellCheckEnabled: spellCheckEnabled, typewriterMode: typewriterMode,
+                            nameHighlighter: names ? cardIndex.highlighter : nil, nameShimmer: nameStyle == "shimmer", nameKinds: Set(kinds),
+                            nameCards: cardIndex.cards, openNameFile: openFile,
+                            dimMarkers: dimMarkers, smartTypography: smartTypography, transparentBackground: wantsPaperBehindText,
+                            sidebarGesture: { sidebar.toggle() })
+    }
+
+    private var draftEditor: NativeEditor {
+        var editor = pageEditor($document.text, commands)
+        editor.review = review
+        // While World is up nothing can be typed into the draft unseen.
+        editor.readOnly = reading || inWorld
+        if activeURL != nil, !browser.isInProject(activeURL) { editor.nameHighlighter = nil }
+        if inWorld { editor.nameShimmer = false }
+        editor.showNameCard = showCard
+        editor.saveAction = { saveFeedback.save(commands.editor?.window?.windowController?.document as? NSDocument) }
+        editor.place = place
+        return editor
+    }
+
     private var editorColumn: some View {
         VStack(spacing: 0) {
             ZStack {
-                // The page, its edge shading, and any particles sit behind the text, so the words are never darkened.
-                if wantsPaperBehindText {
-                    let theme = WritingTheme.named(themeName)
-                    Color(nsColor: theme.background)
-                    if showsParticles, let haze = theme.haze { NebulaHaze(colors: haze, opacity: theme.hazeOpacity) }
-                    if shadedPage, let edge = theme.edgeColor { VignetteOverlay(color: edge, strength: edgeStrength) }
-                    if showsParticles, let glow = theme.glow { HearthGlow(color: glow, opacity: theme.glowOpacity) }
-                    if showsParticles { ParticleField(colors: theme.particleColors, count: theme.particleCount, drift: theme.particleDrift, bokeh: theme.particleBokeh) }
-                }
-                NativeEditor(text: $document.text, review: review, words: words, fontSize: fontSize,
-                             pageWidth: pageWidth, commands: commands, fontFamily: fontFamily,
-                             lineSpacing: lineSpacing, notebook: notebook, focusParagraph: focus, focusGradient: focusStyle == "gradient", readOnly: reading, syntaxClasses: syntaxClasses,
-                             colorVersion: colorVersion, spellCheckEnabled: spellCheckEnabled, typewriterMode: typewriterMode,
-                             nameHighlighter: !Edition.isLight && nameHighlights && browser.projectURL != nil && (activeURL == nil || browser.isInProject(activeURL)) ? cardIndex.highlighter : nil, nameShimmer: nameStyle == "shimmer",
-                             nameKinds: Set(CardKind.allCases.filter { ($0 == .character && nameCharacters) || ($0 == .location && nameLocations) || ($0 == .lore && nameLore) }),
-                             nameCards: cardIndex.cards, openNameFile: switchPrimaryDocument, showNameCard: showCard,
-                             dimMarkers: dimMarkers, smartTypography: smartTypography, transparentBackground: wantsPaperBehindText,
-                             saveAction: { saveFeedback.save(commands.editor?.window?.windowController?.document as? NSDocument) },
-                             sidebarGesture: { sidebar.toggle() }, place: place)
+                if !inWorld { paper }
+                draftEditor
                     .opacity(reading ? 0 : 1).allowsHitTesting(!reading).accessibilityHidden(reading)
                 if reading { ReadingView(text: document.text, family: fontFamily, size: fontSize, spacing: lineSpacing, width: pageWidth, transparent: wantsPaperBehindText, sidebarGesture: { sidebar.toggle() }, place: place) }
                 if !Edition.isLight { sceneLayer }

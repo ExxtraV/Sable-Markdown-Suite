@@ -88,6 +88,20 @@ final class ParallelDocument: NSDocument, ObservableObject {
         return (try? String(contentsOf: url, encoding: .utf8)) != savedText
     }
 
+    /// The file on disk was saved by something else since it was read here (a card's field, Find & Replace, another app).
+    var isBehindFile: Bool {
+        guard let url = fileURL, !conflict, let read = fileModificationDate,
+              let now = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { return false }
+        return now != read && changedOutside(url)
+    }
+
+    /// Loads that newer version, as long as nothing typed here would be lost. With unsaved words, saving asks instead.
+    func catchUpWithFile() {
+        guard !isDocumentEdited, isBehindFile, let url = fileURL else { return }
+        do { try revert(toContentsOf: url, ofType: fileType ?? "net.daringfireball.markdown") }
+        catch { saveError = "Could not load the saved file: \(error.localizedDescription)" }
+    }
+
     /// Settles a conflict by saving the text here. The version on disk goes to the Trash as a copy first.
     func keepMine(completion: @escaping (Error?) -> Void = { _ in }) {
         guard let url = fileURL else { return }

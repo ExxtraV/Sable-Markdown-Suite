@@ -94,7 +94,7 @@ enum ProjectGuide {
 
         - **Manuscript** holds your chapters, one file each. It's pinned to the top and colored red because it's where you'll spend most of your time.
         - **Characters**, **Locations**, and **World** hold the people, places, and ideas of your story. Each file can show up as a floating card while you write.
-        - **Outline** is for planning: headings become chapters or beats you can see laid out on the **Story Timeline** (File menu). See below.
+        - **Outline** is for planning: headings become chapters or beats you can see laid out on the **Story Timeline**. See below.
         - **Notes** is for anything else: research, scraps, loose ideas.
         - **Images** holds the pictures you attach to cards.
 
@@ -102,17 +102,21 @@ enum ProjectGuide {
 
         Everything here is plain Markdown and ordinary folders. Any other editor can open it, and your cloud service syncs it like any other folder.
 
+        ## Draft and World
+
+        A project has two workspaces, and you're in one at a time. **Draft** (⌃⌘1) is your chapters. **World** (⌃⌘2) is everything else: your outline, characters, locations, world notes, and notes like this one. Switch at the foot of the desk. Your chapter stays open while you're in World, and its last sentence waits at the bottom of the page. Click it, or press ⌃⌘1, to go back to the word you left.
+
         ## Planning with Outline and the Story Timeline
 
-        The **Outline** folder holds plain Markdown files of your own headings — acts, chapters, beats, whatever fits how you plan. Tag any heading with a beat in parentheses and it's placed on the **Story Timeline** (File menu → Story Timeline…, or the toolbar): `(Inciting Incident)`, `(Rising Action)`, `(Midpoint)`, `(Climax)`, `(Falling Action)`, or `(Resolution)`. Untagged headings are spread evenly along the arc, so a rough outline still shows a shape. Click a point on the chart to jump straight to that heading.
+        The **Outline** folder holds plain Markdown files of your own headings — acts, chapters, beats, whatever fits how you plan. Tag any heading with a beat in parentheses and it's placed on the **Story Timeline** (⌥⌘Y, or the top of the list in World): `(Inciting Incident)`, `(Rising Action)`, `(Midpoint)`, `(Climax)`, `(Falling Action)`, or `(Resolution)`. Untagged headings are spread evenly along the arc, so a rough outline still shows a shape. Click a point on the chart to open the outline at that heading.
 
         ## Writing the manuscript
 
-        Use the **+** button → **New Chapter**. Sable numbers it for you. Press ⇧⌘F for paragraph focus, or use the toolbar for reading mode and themes.
+        Choose **New Chapter** under your chapters. Sable numbers it for you. Press ⇧⌘F for paragraph focus, or use the toolbar for reading mode and themes.
 
-        The desk opens on the **Manuscript** tab: your chapters and nothing else, with your total word count above them. Click the total to set a goal. The open chapter's `#` headings are listed beneath it; click one to jump there. Drag chapters to rearrange them; the order is saved in the project and arranging never renames or moves a file. Other editors will still list them alphabetically.
+        In Draft, the desk holds your chapters and nothing else, with your total word count above them. Click the total to set a goal. The open chapter's `#` headings are listed beneath it; click one to jump there. Drag chapters to rearrange them; the order is saved in the project and arranging never renames or moves a file. Other editors will still list them alphabetically.
 
-        For acts or parts, choose **New Act…** under your chapters and name it anything. Drag chapters onto its name to put them there, or drag the act to move everything in it. An act is a folder inside Manuscript, so a chapter you put in one moves into that folder. Everything else in the project is on the **Files** tab.
+        For acts or parts, choose **New Act…** under your chapters and name it anything. Drag chapters onto its name to put them there, or drag the act to move everything in it. An act is a folder inside Manuscript, so a chapter you put in one moves into that folder. Everything else in the project is in World.
 
         ## Looking something up
 
@@ -120,7 +124,7 @@ enum ProjectGuide {
 
         ## Cards for characters, places, and ideas
 
-        Use **+** → **New Character** (or Location, or World Note). Each one starts from a template you can rewrite freely. Then hover the file on the desk's **Files** tab and click the card icon, or Control-click → **Show as Card**.
+        In World, click the **+** beside **Characters** (or Locations, or World Notes). Each one starts from a template you can rewrite freely. While you draft, ⌃⌘L shows any of them as a card over your page.
 
         - **Move it.** Drag a card and it snaps to the nearest corner of your page.
         - **Keep or tuck it.** The pin keeps a card open. Unpinned, it shrinks to a small tab and opens when you point at it.
@@ -145,7 +149,7 @@ enum ProjectGuide {
 
         ## Adding things quickly
 
-        Point at the **Manuscript**, **Characters**, **Locations**, or **World** folder in the desk and click the **+** that appears. Manuscript adds the next chapter; the others ask for a name. It works on folders inside them, too: a **+** on Characters/Villains adds a character there.
+        For the full list of files and folders, choose **Show All Files** from the ⋯ menu beside the project's name. There, point at the **Manuscript**, **Characters**, **Locations**, or **World** folder and click the **+** that appears. Manuscript adds the next chapter; the others ask for a name. It works on folders inside them, too: a **+** on Characters/Villains adds a character there.
 
         ## What a card reads from the file
 
@@ -235,7 +239,7 @@ enum OutlineStarter {
     # Story Outline
 
     Use headings for acts, chapters, or beats — however you like to plan. Tag any heading with a beat in
-    parentheses and it takes its place on the Story Timeline (File menu → Story Timeline…): (Inciting Incident),
+    parentheses and it takes its place on the Story Timeline (⌥⌘Y): (Inciting Incident),
     (Rising Action), (Midpoint), (Climax), (Falling Action), or (Resolution). Untagged headings are spread evenly
     along the arc, so even a rough outline shows a shape.
 

@@ -149,6 +149,18 @@ import QuillCore
         let back = await save()
         precondition(back == nil && disk() == "Written by a replacement.\n", "And back again")
 
+        // Saved by something else while nothing here is unsaved: a World page picks up the newer version. With unsaved
+        // words it changes nothing, and the save asks.
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try "Saved elsewhere.\n".write(to: url, atomically: true, encoding: .utf8)
+        document.catchUpWithFile()
+        precondition(document.text == "Saved elsewhere.\n" && !document.isDocumentEdited && !document.isBehindFile, "The newer version is loaded: \(document.text)")
+        document.edit("Written by a replacement.\n")
+        document.catchUpWithFile()
+        precondition(document.text == "Written by a replacement.\n", "Unsaved words are never replaced")
+        let afterCatchUp = await save()
+        precondition(afterCatchUp == nil && disk() == "Written by a replacement.\n", "And save as usual: \(String(describing: afterCatchUp))")
+
         // Deleted outright: the words stay, and Save Again writes the file back. One look could catch a rename halfway,
         // so the file is called deleted once it is still gone on the next.
         try FileManager.default.removeItem(at: url)

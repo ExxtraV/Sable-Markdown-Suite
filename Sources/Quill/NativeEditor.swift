@@ -945,11 +945,13 @@ final class WritingTextView: NSTextView, PageHolding {
             let open = NSMenuItem(title: "Open “\(card.stem)”", action: #selector(openNamedFile(_:)), keyEquivalent: "")
             open.target = self
             open.representedObject = card.url
-            let show = NSMenuItem(title: "Show \(card.kind.title) Card", action: #selector(showNamedCard(_:)), keyEquivalent: "")
-            show.target = self
-            show.representedObject = card.url
             menu.insertItem(.separator(), at: 0)
-            menu.insertItem(show, at: 0)
+            if showNameCard != nil {
+                let show = NSMenuItem(title: "Show \(card.kind.title) Card", action: #selector(showNamedCard(_:)), keyEquivalent: "")
+                show.target = self
+                show.representedObject = card.url
+                menu.insertItem(show, at: 0)
+            }
             menu.insertItem(open, at: 0)
         }
         contextRange = currentSuggestions().first { NSLocationInRange(index, $0) }

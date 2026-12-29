@@ -3,31 +3,30 @@ import AppKit
 
 /// The Outline folder's headings laid out along a dramatic arc, so a story's shape is visible at a glance.
 /// Untagged headings are spread evenly along a classic rise-and-fall curve; tagged ones (Climax, Midpoint…)
-/// sit at their usual place on it. Clicking a point jumps straight to that heading.
-struct StoryTimelineWindow: View {
+/// sit at their usual place on it. Clicking a point opens the outline at that heading.
+struct StoryTimelinePage: View {
     let project: URL
     let open: (URL, NSRange) -> Void
-    let close: () -> Void
     @State private var points: [StoryBeatPoint] = []
     @State private var loading = true
 
     private let columnWidth: CGFloat = 128
-    private let chartHeight: CGFloat = 260
+    /// The arc takes the height World gives it, within reason.
+    @State private var chartHeight: CGFloat = 260
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Story Timeline").font(.title3.weight(.semibold)).accessibilitySectionHeading()
-                Spacer()
-                Button("Done", action: close).keyboardShortcut(.cancelAction)
-            }
+            Text("Story Timeline").font(.title3.weight(.semibold)).accessibilitySectionHeading()
             if loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if points.isEmpty {
                 emptyState
             } else {
-                ScrollView(.horizontal) {
-                    chart.padding(.top, 10).padding(.bottom, 4)
+                GeometryReader { proxy in
+                    ScrollView(.horizontal) {
+                        chart.padding(.top, 10).padding(.bottom, 4).frame(minHeight: proxy.size.height, alignment: .center)
+                    }
+                    .onChange(of: proxy.size.height, initial: true) { _, height in chartHeight = min(460, max(220, height - 40)) }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Story arc")
@@ -35,8 +34,8 @@ struct StoryTimelineWindow: View {
                 legend
             }
         }
-        .padding(20)
-        .frame(width: 780, height: 480)
+        .padding(.horizontal, 28).padding(.top, 60).padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task { await load() }
     }
 
@@ -87,7 +86,7 @@ struct StoryTimelineWindow: View {
                 .help(point.beat != nil ? "\(point.title) — \(point.beat!.rawValue)" : point.title)
                 .accessibilityLabel(StoryTimelineSummary.label(for: point))
                 .accessibilityValue(StoryTimelineSummary.value(for: point, at: index, of: points.count))
-                .accessibilityHint("Closes the timeline and jumps to this heading in your writing")
+                .accessibilityHint("Opens the outline at this heading")
             }
         }
         .frame(width: width, height: chartHeight, alignment: .bottomLeading)
@@ -122,7 +121,7 @@ struct StoryTimelineWindow: View {
                     .accessibilityHidden(true)
             }
             Spacer()
-            Text("Click a point, or Tab to one and press Space, to jump to it.").font(.caption2).foregroundStyle(.secondary)
+            Text("Click a point, or Tab to one and press Space, to open it in the outline.").font(.caption2).foregroundStyle(.secondary)
         }
     }
 

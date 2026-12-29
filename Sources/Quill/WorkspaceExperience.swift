@@ -977,6 +977,10 @@ struct WritingActions {
     var storyTimeline: () -> Void = {}
     var lookUp: () -> Void = {}
     var customizeToolbar: () -> Void = {}
+    /// A Fiction Project's two workspaces: the manuscript, and everything else.
+    var inWorld = false
+    var goToDraft: () -> Void = {}
+    var goToWorld: () -> Void = {}
 }
 struct WritingActionsKey: FocusedValueKey { typealias Value = WritingActions }
 extension FocusedValues {
@@ -1005,6 +1009,9 @@ struct WritingCommands: Commands {
         self.light = light
         self.openSampleProject = openSampleProject
     }
+    /// Only a Fiction Project has a World.
+    private var hasWorld: Bool { actions?.canExportManuscript == true }
+
     var body: some Commands {
         CommandGroup(after: .saveItem) {
             Divider()
@@ -1019,7 +1026,7 @@ struct WritingCommands: Commands {
                 Divider()
                 Button("Save Snapshot…") { actions?.saveSnapshot() }.keyboardShortcut("s", modifiers: [.command, .option]).disabled(actions == nil)
                 Button("Revision History…") { actions?.revisions() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(actions == nil)
-                Button("Story Timeline…") { actions?.storyTimeline() }.keyboardShortcut("y", modifiers: [.command, .option]).disabled(actions?.canExportManuscript != true)
+                Button("Story Timeline") { actions?.storyTimeline() }.keyboardShortcut("y", modifiers: [.command, .option]).disabled(actions?.canExportManuscript != true)
             }
         }
         CommandGroup(after: .textEditing) {
@@ -1029,6 +1036,11 @@ struct WritingCommands: Commands {
         }
         CommandGroup(after: .toolbar) {
             if !light {
+                Toggle("Draft", isOn: Binding(get: { hasWorld && actions?.inWorld == false }, set: { _ in actions?.goToDraft() }))
+                    .keyboardShortcut("1", modifiers: [.command, .control]).disabled(!hasWorld)
+                Toggle("World", isOn: Binding(get: { hasWorld && actions?.inWorld == true }, set: { _ in actions?.goToWorld() }))
+                    .keyboardShortcut("2", modifiers: [.command, .control]).disabled(!hasWorld)
+                Divider()
                 Toggle("Show Writing Desk", isOn: $sidebar).keyboardShortcut("s", modifiers: [.command, .control])
                 Toggle("Fade Writing Desk While Typing", isOn: $deskFades)
             }
@@ -1042,7 +1054,7 @@ struct WritingCommands: Commands {
                 Button("Customize Tools…") { actions?.customizeToolbar() }.disabled(actions == nil)
             }
             Divider()
-            Button("Reading Mode") { actions?.reading() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(actions == nil)
+            Button("Reading Mode") { actions?.reading() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(actions?.inWorld != false)
             Button("Paragraph Focus") { actions?.focus() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(actions == nil)
             Toggle("Notebook Lines", isOn: $notebook)
             Button("Writing Style…") { actions?.style() }.keyboardShortcut(",", modifiers: [.command, .option]).disabled(actions == nil)
@@ -1052,7 +1064,7 @@ struct WritingCommands: Commands {
             Toggle("Prose Suggestions", isOn: $reviewProse)
             if !light {
                 Button("Look Up in Your World…") { actions?.lookUp() }.keyboardShortcut("l", modifiers: [.command, .control]).disabled(actions?.canExportManuscript != true)
-                Button("Tag Scene…") { actions?.tagScene() }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(actions == nil)
+                Button("Tag Scene…") { actions?.tagScene() }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(actions?.inWorld != false)
             }
             Divider()
             Button("Zoom In") { WritingZoom.step(0.1) }.keyboardShortcut("=", modifiers: .command)

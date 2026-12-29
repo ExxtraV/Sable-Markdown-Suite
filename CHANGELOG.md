@@ -2,6 +2,14 @@
 
 All notable changes to Sable Markdown Writer are documented here. The app was originally called New Quill; it was rebranded to Sable Markdown Writer in 0.7.0. Entries are written by Claude Code.
 
+## Unreleased
+
+- **Draft and World.** A Fiction Project has two workspaces, one at a time, switched at the foot of the desk, from the View menu, or with ⌃⌘1 and ⌃⌘2. World lists everything outside Manuscript in five sections (`WorldContents`) and opens each file as a full page, with its portrait if it has one. The draft's editor is never taken down, so its caret, scroll, and undo are untouched; it is read-only while hidden. A World page is a `ParallelDocument` with its own undo, saved and closed on the way out, and it reopens at the same place. The sentence at the draft's caret (`DraftLine`) waits along the bottom as the way back. Words written in World aren't added to the session count or the daily record. New `check-workspaces.swift`.
+- **Files that aren't chapters open in World.** From the desk, a card, a highlighted name, or Find & Replace. If Draft has that file open, or a file from outside the project, Draft moves to the first chapter.
+- **The Story Timeline fills World's page** instead of opening in a sheet. ⌥⌘Y goes there from Draft.
+- **The Files tab left the desk inside a project.** The full list is in the ⋯ menu beside the project's name, as **Show All Files**, and so is the choice of headings under the open chapter.
+- **A World page picks up changes made elsewhere** (Find & Replace, another app) when nothing typed there is unsaved (`ParallelDocument.catchUpWithFile`).
+
 ## 1.2.0
 
 A fireside theme, a page ruled like a notebook, and a page that stays where you left it when its look changes.

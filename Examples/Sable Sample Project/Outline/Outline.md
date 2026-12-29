@@ -2,7 +2,7 @@
 
 _Sample text written by Claude Code._
 
-Chapters 1 to 3 are drafted; the rest are plans. Each heading is tagged with a beat, so the Story Timeline (File → Story Timeline…) has a shape.
+Chapters 1 to 3 are drafted; the rest are plans. Each heading is tagged with a beat, so the Story Timeline (⌥⌘Y) has a shape.
 
 ## Chapter 1: The Crossing (Inciting Incident)
 
