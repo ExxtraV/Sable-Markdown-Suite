@@ -9,6 +9,7 @@ All notable changes to Sable Markdown Writer are documented here. The app was or
 - **The Story Timeline fills World's page** instead of opening in a sheet. ⌥⌘Y goes there from Draft.
 - **The Files tab left the desk inside a project.** The full list is in the ⋯ menu beside the project's name, as **Show All Files**, and so is the choice of headings under the open chapter.
 - **A World page picks up changes made elsewhere** (Find & Replace, another app) when nothing typed there is unsaved (`ParallelDocument.catchUpWithFile`).
+- **Fixed: the keyboard outline in the chapter list stayed behind** on the first chapter when you clicked another. It follows the click now, and the arrow keys carry on from there.
 
 ## 1.2.0
 

@@ -657,7 +657,8 @@ private struct ManuscriptTab: View {
             .background(fill, in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: listFocused && focusedPath == path ? 2 : 0))
             .contentShape(RoundedRectangle(cornerRadius: 6))
-            .gesture(TapGesture().onEnded(open))
+            // The keyboard's outline follows the click, so the arrows carry on from there.
+            .gesture(TapGesture().onEnded { focusedPath = path; open() })
             .draggable(url)
             .dropDestination(for: URL.self) { urls, _ in drop(urls, onto: path) } isTargeted: { target(path, $0) }
     }

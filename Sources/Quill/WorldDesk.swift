@@ -8,7 +8,7 @@ struct WorkspaceSwitch: View {
     let choose: (_ world: Bool) -> Void
 
     var body: some View {
-        Picker("Workspace", selection: Binding(get: { inWorld }, set: choose)) {
+        Picker("Workspace", selection: Binding(get: { inWorld }, set: { choose($0) })) {
             Text("Draft").tag(false)
             Text("World").tag(true)
         }
