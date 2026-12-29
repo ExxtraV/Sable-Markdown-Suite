@@ -7,7 +7,7 @@ Twitter card tags. Every video is muted, plays inline, has an aria-label, a
 poster, and stays under 3 MB. Blog posts also need og:type article with
 published and modified times and BlogPosting JSON-LD. Also: every image has alt text and
 width and height; internal links and #anchors resolve; JSON-LD parses; the
-home page's softwareVersion matches Info.plist; links to a path vercel.json
+home page's softwareVersion matches Info.plist (or is a stable one during a beta); links to a path vercel.json
 redirects count as working; and sitemap.xml lists every
 indexable page (and only real pages) with a valid, not-future lastmod.
 
@@ -231,6 +231,11 @@ def check_page(path, page, pages):
         apps = [n for n in graph if n.get("@type") == "SoftwareApplication"]
         if not apps:
             fail(name, "missing SoftwareApplication JSON-LD.")
+        elif "-beta." in app_version():
+            # The Download button gives the latest stable release, so that is the version to name while a beta is out.
+            if not re.fullmatch(r"\d+\.\d+\.\d+", apps[0].get("softwareVersion") or ""):
+                fail(name, "softwareVersion is %s; while Info.plist holds a beta it must be the latest stable release."
+                     % apps[0].get("softwareVersion"))
         elif apps[0].get("softwareVersion") != app_version():
             fail(name, "softwareVersion is %s but Info.plist says %s. Update the JSON-LD."
                  % (apps[0].get("softwareVersion"), app_version()))
