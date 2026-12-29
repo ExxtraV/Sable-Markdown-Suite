@@ -11,6 +11,7 @@ All notable changes to Sable Markdown Writer are documented here. The app was or
 - **A World page picks up changes made elsewhere** (Find & Replace, another app) when nothing typed there is unsaved (`ParallelDocument.catchUpWithFile`).
 - **The File menu follows the page.** In World, **Rename…** renames the page on screen, and Move To…, Duplicate, Save As…, and Revert To wait for Draft, since they act on the window's document, the chapter (`WorldFileMenu`). The title bar's name is hidden there for the same reason. ⌘F reads **Find on This Page…**.
 - **The Story Timeline reads on any theme.** The key wraps in a narrow window, its colors are in the dots rather than the words, and the arc no longer runs through the labels.
+- **Fixed: VoiceOver couldn't open a match in Find & Replace.** The match was announced as a button but had no action.
 - **Fixed: the keyboard outline in the chapter list stayed behind** on the first chapter when you clicked another. It follows the click now, and the arrow keys carry on from there.
 
 ## 1.2.0

@@ -73,7 +73,8 @@ struct StoryTimelinePage: View {
                 .fixedSize()
                 // The arc runs behind the words, not through them.
                 .padding(.horizontal, 4).padding(.vertical, 2)
-                .background(Color(nsColor: WritingTheme.named(themeName).background).opacity(0.9), in: RoundedRectangle(cornerRadius: 5))
+                // Soft edges, so nothing shows where the page has haze or shading.
+                .background { Color(nsColor: WritingTheme.named(themeName).background).opacity(0.85).blur(radius: 5) }
                 .position(x: position.x, y: max(20, position.y - 34))
                 // The point's own button speaks the title and beat, so the written label isn't read a second time.
                 .accessibilityHidden(true)

@@ -85,6 +85,8 @@ struct WorldDesk: View {
         }
         .onAppear { list.reload(project) }
         .onChange(of: project) { _, project in list.reload(project) }
+        // A rename from the File menu, or a move made anywhere else in Sable, shows at once.
+        .onChange(of: browser.movesMade) { _, _ in list.reload(project) }
         .whileInUse(poll) { list.reload(project) }
     }
 

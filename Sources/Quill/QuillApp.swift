@@ -291,7 +291,10 @@ struct WritingView: View {
         .onChange(of: inWorld) { _, value in
             Announce.say(value ? "World" : "Draft")
             // The title bar names the window's document, the chapter, and can rename it. In World that's the wrong page.
-            commands.editor?.window?.titleVisibility = value ? .hidden : .visible
+            if let window = commands.editor?.window {
+                window.titleVisibility = value ? .hidden : .visible
+                for button in [NSWindow.ButtonType.documentIconButton, .documentVersionsButton] { window.standardWindowButton(button)?.isHidden = value }
+            }
             guard !value, !reading, let editor = commands.editor else { return }
             DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
         }

@@ -112,6 +112,7 @@ struct FindReplaceSheet: View {
                                 .accessibilityLabel("Line \(hit.line): \(hit.snippet)")
                                 .accessibilityHint("Closes this window and opens \(file.path) at the match")
                                 .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { open(file.url, hit.range) }
                         }
                         if file.hits.count > 4 {
                             Text("and \(file.hits.count - 4) more").font(.caption2).foregroundStyle(.secondary).padding(.leading, 42)

@@ -240,7 +240,7 @@ private struct WorldFilePage: View {
                 }
                 .frame(maxWidth: .infinity).padding(.top, 28).padding(.bottom, notebook ? 16 : 4)
                 // The ruled page starts below the portrait, so give it a top edge.
-                if notebook { Divider() }
+                if notebook { Divider().padding(.bottom, 10) }
             }
             editor(document)
         }
