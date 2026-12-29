@@ -149,9 +149,13 @@ final class WorldModel: ObservableObject {
         if open, let document, let editor = commands.editor {
             if let range = WorldContents.headingRange(in: editor.string) { editor.change(range, to: title) }
             commands.flushText()
-            return document.saveParallel { [weak self] error in
-                self?.headingsChanged += 1
-                completion(error)
+            // Undo files the change when this pass of the event loop ends, and marks the page edited again. Saving after
+            // that leaves it marked saved.
+            return DispatchQueue.main.async { [weak self] in
+                document.saveParallel { error in
+                    self?.headingsChanged += 1
+                    completion(error)
+                }
             }
         }
         Task {
